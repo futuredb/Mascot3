@@ -25,8 +25,15 @@ internal class KandinskyGenerator(context: Context, private val client: OkHttpCl
     private val tokenFile = File(context.noBackupFilesDir, "kandinsky-token")
 
     suspend fun submitImage(prompt: String, reference: File?): String {
+        val clothingDirection = """
+            If the character wears clothing, make each garment read as a separate piece with its own cut and thickness.
+            Show how it is made: distinct hems, seams at panel joins, and small folds where the fabric bends or pulls.
+            Match the surface to the material: visible yarn in knitwear, a fine diagonal weave in denim, soft creases in cotton.
+            Choose the details that fit this outfit. Keep them legible at full-body scale under soft light.
+            Preserve the specified outfit and any reference design, including plain fabrics and areas of bare skin, fur or scales.
+        """.trimIndent()
         val params = JSONObject()
-            .put("query", prompt)
+            .put("query", "$prompt\n\n$clothingDirection")
             .put("aspect_ratio", "2:3")
             .put("quality", "1.5k")
             .put("alpha_channel", true)
