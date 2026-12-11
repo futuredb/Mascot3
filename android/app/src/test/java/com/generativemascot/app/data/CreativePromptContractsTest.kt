@@ -40,13 +40,14 @@ class CreativePromptContractsTest {
         val choice = CharacterCreationChoice("person", "neutral")
         val designs = (0 until 96).map { mobileCharacterContract(it, choice) }
         assertTrue(designs.map { it.visualSignature.bodyLanguage }.distinct().size >= 5)
-        assertTrue(designs.any { "cross-legged" in it.visualSignature.bodyLanguage })
+        assertFalse(designs.any { "cross-legged" in it.visualSignature.bodyLanguage })
         assertTrue(designs.any { "crouch" in it.visualSignature.bodyLanguage })
         val withAccessories = designs.count { it.behavior.signatureProp.isNotBlank() }
         assertTrue(withAccessories in 1 until designs.size / 2)
         designs.forEach { design ->
             val prompt = buildCanonicalCharacterPrompt(requireNotNull(design.seed), choice, design)
             assertTrue(prompt.contains("Starting pose: ${design.visualSignature.bodyLanguage}"))
+            assertTrue(prompt.contains("look directly into the camera with both eyes"))
             assertTrue(prompt.contains("Leave the hands empty"))
             assertFalse(prompt.contains("Include exactly the one documented personal prop"))
         }

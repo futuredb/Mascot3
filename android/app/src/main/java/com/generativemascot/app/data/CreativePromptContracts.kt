@@ -459,8 +459,8 @@ private val humanHomePoses = listOf(
     "Stand straight facing forward with feet shoulder-width apart and both arms hanging at ease.",
     "Rest most of the weight on one leg with the other foot lightly forward, one hand resting at the hip and the other arm relaxed. Turn the torso slightly left.",
     "Take a comfortable half-step to one side with the torso in a right three-quarter view. Let both hands rest low beside the thighs.",
-    "Sit cross-legged on an implied level surface with an upright torso and both hands resting loosely on the knees. Keep both feet readable in the silhouette.",
-    "Settle into a low balanced crouch on both feet, one forearm resting on a thigh and the other hand hanging loosely, with the head lifted toward the viewer.",
+    "Stand with both feet planted, one foot slightly ahead of the other, and both hands loosely behind the back.",
+    "Settle into a low balanced crouch on both feet, one forearm resting on a thigh and the other hand hanging loosely, with the chin level.",
     "Stand tall in a narrow stance with one hand lightly holding the opposite wrist in front of the waist. Keep the shoulders level and the face turned toward the viewer.",
 )
 
@@ -1035,6 +1035,8 @@ internal fun buildCanonicalCharacterPrompt(seed: Int, choice: CharacterCreationC
     }
     val poseDirection = if (hasReference) {
         "Use the reference's posture if it is readable. If only part of the body is visible, extend it into a natural stable full-body pose."
+    } else if ((choice?.type ?: character.body.archetype) in setOf("person", "humanoid")) {
+        "${character.visualSignature.bodyLanguage} Keep the chin level and look directly into the camera with both eyes."
     } else character.visualSignature.bodyLanguage
     val appearanceDirection = choice?.appearancePrompt?.takeIf(String::isNotBlank)?.let { details ->
         val priority = if (choice.paletteStyles != null && !hasReference) {
