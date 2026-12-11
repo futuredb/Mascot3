@@ -1,10 +1,14 @@
 package com.generativemascot.app.worker
 
 import android.content.Context
+import android.util.AtomicFile
+import com.generativemascot.app.BuildConfig
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.WorkerParameters
 import com.generativemascot.app.data.HeroLocalStore
+import com.generativemascot.app.data.KandinskyTaskPending
+import kotlinx.coroutines.CancellationException
 import com.generativemascot.app.data.FalSettingsStore
 import com.generativemascot.app.data.OnDeviceMascotGenerator
 import com.generativemascot.app.data.OpenRouterSettingsStore
@@ -31,14 +35,29 @@ class MascotGenerationWorker(
         val animationsOnly = inputData.getBoolean(KEY_ANIMATIONS_ONLY, false)
         val store = HeroLocalStore(applicationContext)
         val providerKey = OpenRouterSettingsStore(applicationContext).apiKey()
-            ?: return Result.failure(errorData("Сначала сохраните свой ключ OpenRouter в настройках генерации"))
-        val generator = OnDeviceMascotGenerator(store, providerKey, FalSettingsStore(applicationContext).apiKey())
+            ?: if (BuildConfig.USE_KANDINSKY) ""
+            else return Result.failure(errorData("Сначала сохраните свой ключ OpenRouter в настройках генерации"))
+        val generator = OnDeviceMascotGenerator(applicationContext, store, providerKey, FalSettingsStore(applicationContext).apiKey())
 
         return runCatching {
             if (!animationsOnly && store.baseFile(mascotId) == null) {
                 setProgress(Data.Builder().putString(KEY_STAGE, STAGE_BASE).build())
-                markPaidStageOnce(requestToken, STAGE_BASE)
-                generator.generateBase(mascotId)
+                val imageJob = AtomicFile(File(applicationContext.filesDir, "generation-requests/$requestToken.kandinsky"))
+                val existingJob = if (BuildConfig.USE_KANDINSKY && imageJob.baseFile.isFile) {
+                    imageJob.readFully().decodeToString()
+                } else null
+                if (existingJob == null) markPaidStageOnce(requestToken, STAGE_BASE)
+                generator.generateBase(mascotId, existingJob) { id ->
+                    val output = imageJob.startWrite()
+                    try {
+                        output.write(id.encodeToByteArray())
+                        imageJob.finishWrite(output)
+                    } catch (error: Exception) {
+                        imageJob.failWrite(output)
+                        throw error
+                    }
+                }
+                if (BuildConfig.USE_KANDINSKY) imageJob.delete()
             }
             // Runs even when the image was already persisted before a worker restart.
             // Name-writer markers prevent a second text POST; no image regeneration.
@@ -79,6 +98,8 @@ class MascotGenerationWorker(
                 Result.success(Data.Builder().putString(KEY_MASCOT_ID, mascotId).build())
             },
             onFailure = { error ->
+                if (error is CancellationException) throw error
+                if (error is KandinskyTaskPending) return Result.retry()
                 if (store.baseFile(mascotId) != null) {
                     if (animationsOnly) SessionStore(applicationContext).saveAcceptedMascot(mascotId)
                     else {

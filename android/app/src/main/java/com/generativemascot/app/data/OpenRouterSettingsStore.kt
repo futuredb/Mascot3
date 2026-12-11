@@ -197,7 +197,7 @@ class OpenRouterSettingsStore(context: Context, bundledKey: String = BuildConfig
 class OpenRouterKeyVerifier(
     private val hasFalKey: () -> Boolean = { BuildConfig.FAL_H3_API_KEY.isNotBlank() },
 ) {
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().useProviderRelay()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false)

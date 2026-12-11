@@ -1,6 +1,7 @@
 package com.generativemascot.app.ui
 
 import com.generativemascot.app.data.HeroLocalStore
+import com.generativemascot.app.data.chatReactionBase
 
 private val messageReactions = listOf(
     Regex("""(?iu)(?<![\p{L}\p{N}_])(привет|здравствуй|здравствуйте|доброе утро|добрый день|добрый вечер)(?![\p{L}\p{N}_])""") to
@@ -35,4 +36,16 @@ internal fun chatAnimationForMessage(text: String, hasImage: Boolean, available:
     return sleep ?: savedMessageReaction(text, hasImage, saved)
         ?: listOf("thinking", "watching", "idle").firstOrNull(saved::contains)
         ?: resolveAvailableHomeAction("thinking", saved)
+}
+
+/** Each event advances its own action through the clips actually saved for this hero. */
+internal class ChatReactionRotation {
+    private val lastPlayed = mutableMapOf<String, String>()
+
+    fun next(action: String, available: Set<String>): String? {
+        val variants = available.filter { chatReactionBase(it) == action }.sorted()
+        if (variants.isEmpty()) return null
+        val index = (variants.indexOf(lastPlayed[action]) + 1) % variants.size
+        return variants[index].also { lastPlayed[action] = it }
+    }
 }

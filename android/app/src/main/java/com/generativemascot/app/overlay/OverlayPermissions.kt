@@ -100,13 +100,17 @@ internal fun OverlayPermissionsDialog(
         }.onFailure { error = "Не удалось открыть настройки Android. Попробуйте ещё раз." }
     }
     val next = listOf(OverlayAccess.DRAW, OverlayAccess.NOTIFICATIONS).firstOrNull { !permissions.granted(it) }
-    val confirm = { if (next == null) onContinue?.invoke() ?: onDismiss() else request(next) }
+    val complete = rememberUpdatedState(onContinue ?: onDismiss)
+    if (next == null) {
+        LaunchedEffect(Unit) { complete.value() }
+        return
+    }
+    val confirm = { request(next) }
     if (compact) CompactOverlayPermissionPrompt(next, error, confirm, onDismiss)
     else com.generativemascot.app.ui.MascotConfirmationSheet(
         title = "Разрешения для героя",
-        message = if (next == null) "Герой готов появиться поверх приложений."
-            else "${next.title}. ${next.reason} После настройки вернитесь в приложение.",
-        confirmLabel = if (next == null) { if (onContinue == null) "Готово" else "Показать героя" } else "Разрешить",
+        message = "${next.title}. ${next.reason} После настройки вернитесь в приложение.",
+        confirmLabel = "Разрешить",
         onConfirm = confirm,
         onDismiss = onDismiss,
         dismissLabel = "Позже",
@@ -114,18 +118,18 @@ internal fun OverlayPermissionsDialog(
 }
 
 @Composable
-private fun CompactOverlayPermissionPrompt(next: OverlayAccess?, error: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun CompactOverlayPermissionPrompt(next: OverlayAccess, error: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Popup(alignment = Alignment.BottomCenter, onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true)) {
         Surface(modifier = Modifier.widthIn(max = 353.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
             shape = RoundedCornerShape(28.dp), color = Color(0xFFF4F4F4), shadowElevation = 12.dp) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (next == null) "Всё готово" else "Быстрая настройка",
+                Text("Быстрая настройка",
                     fontFamily = SbSansDisplayMedium, fontSize = 18.sp, color = FigmaInk)
                 Text(when (next) {
                     OverlayAccess.DRAW -> "Разреши герою появляться поверх других приложений."
                     OverlayAccess.NOTIFICATIONS -> "Разреши управление героем из уведомления."
-                    else -> "Герой готов к работе."
+                    OverlayAccess.USAGE -> next.reason
                 }, fontFamily = SbSansTextRegular, fontSize = 14.sp, lineHeight = 19.6.sp,
                     color = FigmaInk.copy(alpha = .62f))
                 if (!error.isNullOrBlank()) Text(error, fontFamily = SbSansTextRegular,
@@ -138,7 +142,7 @@ private fun CompactOverlayPermissionPrompt(next: OverlayAccess?, error: String?,
                     Button(onClick = onConfirm, shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = FigmaInk),
                         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)) {
-                        Text(if (next == null) "Готово" else "Включить",
+                        Text("Включить",
                             fontFamily = SbSansDisplayMedium, fontSize = 14.sp)
                     }
                 }

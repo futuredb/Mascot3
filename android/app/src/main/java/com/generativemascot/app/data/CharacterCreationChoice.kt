@@ -6,10 +6,14 @@ data class CharacterCreationChoice(
     val positionX: Float? = null, val positionY: Float? = null, val referencePath: String? = null,
     val appearancePrompt: String = "", val personalityPrompt: String = "",
     val communication: CharacterCommunication? = null,
+    // Null preserves legacy styles. An empty list means no dating-screen traits were selected.
+    val paletteStyles: List<String>? = null,
 ) {
     init {
         require(type in setOf("person", "creature", "animal"))
         require(characterPersonalityById(style) != null)
+        require(paletteStyles == null || (paletteStyles.size <= 2 &&
+            paletteStyles.all { characterPersonalityById(it) != null }))
         require((positionX == null && positionY == null) ||
             (positionX != null && positionY != null && positionX.isFinite() && positionY.isFinite() &&
                 positionX in 0f..1f && positionY in 0f..1f))

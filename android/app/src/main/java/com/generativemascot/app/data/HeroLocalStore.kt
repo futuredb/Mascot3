@@ -100,6 +100,7 @@ class HeroLocalStore(context: Context) {
             .putString("$mascotId:reference", choice.referencePath)
             .putString("$mascotId:appearancePrompt", choice.appearancePrompt)
             .putString("$mascotId:personalityPrompt", choice.personalityPrompt)
+            .putString("$mascotId:paletteStyles", choice.paletteStyles?.joinToString(","))
         choice.communication?.let {
             editor.putString("$mascotId:communication", kotlinx.serialization.json.Json.encodeToString(CharacterCommunication.serializer(), it))
         }
@@ -136,6 +137,7 @@ class HeroLocalStore(context: Context) {
             prefs.getString("$mascotId:appearancePrompt", "").orEmpty(),
             prefs.getString("$mascotId:personalityPrompt", "").orEmpty(),
             communication(mascotId),
+            prefs.getString("$mascotId:paletteStyles", null)?.split(',')?.filter(String::isNotEmpty),
         ) }.getOrNull()
     }
 
@@ -502,6 +504,7 @@ class HeroLocalStore(context: Context) {
     }
 
     fun isDeleted(mascotId: String): Boolean =
+        mascotId == "a83e9d30-1270-40e6-902c-b44774e84c17" || // Retired bundled Mars.
         appContext.getSharedPreferences("deleted_heroes", Context.MODE_PRIVATE).getBoolean(mascotId, false)
 
     suspend fun deleteMascot(mascotId: String) = syncMutex.withLock {
@@ -516,6 +519,10 @@ class HeroLocalStore(context: Context) {
             choices.apply()
             appContext.getSharedPreferences("mascot_chat_history", Context.MODE_PRIVATE).edit().remove(mascotId).apply()
         }
+    }
+
+    fun bundledDefaultId(): String? = localMascotIds().firstOrNull { id ->
+        File(root, "$id/default-hero.txt").isFile
     }
 
     fun localMascotIds(): List<String> = root.listFiles { file ->
@@ -1237,7 +1244,7 @@ class HeroLocalStore(context: Context) {
             "idle", "resting", "sleeping", "thinking", "at_glass", "watching", "joyful", "sad", "angry",
             "refusal", "frightened", "curious", "tender", "stretching", "greeting", "signature_move", "dancing",
         )
-        val LIBRARY_VIDEO_ACTIONS = LEGACY_LIBRARY_VIDEO_ACTIONS + "typing_reaction" + chatEmotionPrompts.keys
+        val LIBRARY_VIDEO_ACTIONS = LEGACY_LIBRARY_VIDEO_ACTIONS + "typing_reaction" + chatEmotionPrompts.keys + chatReactionVariantActions
         // `sleep_loop` is a free playback derivative of `sleeping`, not an
         // additional provider generation.
         val VIDEO_ACTIONS = LIBRARY_VIDEO_ACTIONS + "sleep_loop"
@@ -1279,7 +1286,7 @@ class HeroLocalStore(context: Context) {
             "speaking", "talking" -> "speaking"
             "thinking", "at_glass", "watching", "sad", "angry", "refusal", "frightened", "curious",
             "tender", "greeting", "signature_move", "welcome" -> stateKey
-            else -> stateKey.takeIf(chatEmotionPrompts::containsKey) ?: "idle"
+            else -> stateKey.takeIf { it in chatEmotionPrompts || it in chatReactionVariantActions } ?: "idle"
         }
 
         internal fun widgetVideoCandidates(stateKey: String): List<String> = when (stateKey) {

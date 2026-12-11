@@ -29,4 +29,14 @@ class ChatAnimationRoutingTest {
         assertNull(savedMessageReaction("Потанцуй", false, setOf("sad", "idle")))
         assertNull(savedMessageReaction("Я купил хлеб", false, setOf("chat_happy", "curious")))
     }
+
+    @Test fun repeatedEventsRotateOnlyThroughSavedTakesForTheirOwnReaction() {
+        val rotation = ChatReactionRotation()
+        val saved = setOf("angry_3", "angry", "worried_2")
+        assertEquals("angry", rotation.next("angry", saved))
+        assertEquals("worried_2", rotation.next("worried", saved))
+        assertEquals("angry_3", rotation.next("angry", saved))
+        assertEquals("angry", rotation.next("angry", saved))
+        assertNull(rotation.next("laughing", saved))
+    }
 }

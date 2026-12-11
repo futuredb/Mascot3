@@ -12,6 +12,7 @@ import coil.decode.ImageDecoderDecoder
 import com.generativemascot.app.data.BundledHeroImporter
 import com.generativemascot.app.data.HeroLocalStore
 import com.generativemascot.app.data.OpenRouterSettingsStore
+import com.generativemascot.app.data.ProviderRoutePreferences
 import com.generativemascot.app.data.ReactorSettingsStore
 import com.generativemascot.app.data.FalSettingsStore
 import com.generativemascot.app.data.SessionStore
@@ -57,6 +58,7 @@ class MascotApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        ProviderRoutePreferences.initialize(this)
         session = SessionStore(this)
         heroStore = HeroLocalStore(this)
         openRouterSettings = OpenRouterSettingsStore(this)

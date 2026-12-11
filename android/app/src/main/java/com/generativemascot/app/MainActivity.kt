@@ -245,10 +245,10 @@ class MainActivity : ComponentActivity() {
                             stateKey = state.context?.stateKey,
                             stateLabel = if (mascot?.status == "READY") "Нажми, погладь или потяни" else null,
                             generationLabel = state.generationLabel,
-                            generationSourceLabel = if (state.generationRoute == GenerationRoute.OPENROUTER_DIRECT) {
-                                "свой OpenRouter"
-                            } else {
-                                "командный сервер"
+                            generationSourceLabel = when {
+                                BuildConfig.USE_KANDINSKY -> "Kandinsky"
+                                state.generationRoute == GenerationRoute.OPENROUTER_DIRECT -> "свой OpenRouter"
+                                else -> "командный сервер"
                             },
                             onKnockComplete = vm::createHero,
                             onAccept = vm::accept,

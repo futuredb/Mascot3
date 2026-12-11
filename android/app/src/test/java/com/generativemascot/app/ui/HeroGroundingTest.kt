@@ -131,7 +131,7 @@ class HeroGroundingTest {
         val paths = listOf(
             "Уна" to File(assets, "bundled-heroes/716cdb43-703b-4d7e-8a79-27f03d92b99c/videos/neutral.png"),
             "Аким" to File(assets, "bundled-heroes/9f226b89-df35-4d3a-9b36-96c28ea1bb62/base.png"),
-            "Марс" to File(assets, "bundled-heroes/a83e9d30-1270-40e6-902c-b44774e84c17/base.png"),
+            "ЗЕТА1080" to File(assets, "bundled-heroes/729509cc-34bc-4b89-a3d4-7c953419316e/base.png"),
             File(output, "new-1-name.txt").readText().trim() to File(output, "new-1-neutral.png"),
             File(output, "new-2-name.txt").readText().trim() to File(output, "new-2-neutral.png"),
         )

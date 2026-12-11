@@ -18,7 +18,7 @@ class CharacterCreationChoiceTest {
         ).communication)
         for (action in HeroLocalStore.LIBRARY_VIDEO_ACTIONS) {
             val video = buildCharacterAnimationPrompt(action, seed = 71, character = character)
-            assertEquals(action != "idle", video.contains("Краткость 100/100"))
+            assertEquals(chatReactionBase(action) != "idle", video.contains("Краткость 100/100"))
             validateResolvedVideoPrompt(video, "#00FF00")
         }
     }
@@ -41,7 +41,7 @@ class CharacterCreationChoiceTest {
             for (action in chatReactionActions) {
                 val prompt = buildCharacterAnimationPrompt(action, seed = 71, character = contract,
                     appearanceNotes = choice.appearancePrompt)
-                if (action == "idle") {
+                if (chatReactionBase(action) == "idle") {
                     assertTrue(prompt.contains("lips gently sealed"))
                     assertFalse(prompt.contains(style.motion))
                 } else assertTrue(prompt.contains(style.motion))
@@ -106,6 +106,32 @@ class CharacterCreationChoiceTest {
         assertTrue(prompt.contains("deep crimson, red, orange and near-black"))
         assertTrue(prompt.contains("Честно указывай"))
         assertNotEquals(mobileCharacterContract(71).body.subject, contract.body.subject)
+    }
+
+    @Test fun datingTraitsRestoreStylePalettesForEveryType() {
+        val direct = requireNotNull(characterPersonalityById("direct"))
+        val intellectual = requireNotNull(characterPersonalityById("intellectual"))
+        for (type in listOf("person", "animal", "creature")) {
+            val choice = CharacterCreationChoice(type, "neutral", personalityPrompt = "Дерзкий и мечтательный",
+                paletteStyles = listOf(direct.id, intellectual.id))
+            val prompt = buildCanonicalCharacterPrompt(71, choice)
+            assertTrue(prompt.contains("Palette: ${direct.palette} as the main palette"))
+            assertTrue(prompt.contains("accents drawn from ${intellectual.palette}"))
+            assertTrue(prompt.contains(choice.personalityPrompt))
+            assertEquals(intellectual.palette, mobileCharacterContract(71,
+                choice.copy(paletteStyles = listOf(intellectual.id))).palette)
+            assertFalse(buildCanonicalCharacterPrompt(71, choice.copy(referencePath = "/private/reference.jpg"))
+                .contains(direct.palette))
+        }
+    }
+
+    @Test fun datingHumansWithoutTraitsVaryPaletteAndHumanDesignBySeed() {
+        val choice = CharacterCreationChoice("person", "neutral", paletteStyles = emptyList())
+        val contracts = (0..32).map { mobileCharacterContract(it, choice) }
+        assertTrue(contracts.map { it.palette }.distinct().size > 1)
+        assertTrue(contracts.map { it.visualSignature.primarySilhouetteCue }.distinct().size > 1)
+        assertTrue(contracts.map { it.visualSignature.secondaryReadableDetail }.distinct().size > 1)
+        assertEquals(contracts.first(), mobileCharacterContract(0, choice))
     }
 
     @Test fun everyStyleHasAValidPaletteAndCommunicationTone() {

@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.generativemascot.app.BuildConfig
 import com.generativemascot.app.MascotApp
 import com.generativemascot.app.data.AcceptanceGreetingStore
 import com.generativemascot.app.data.GenerationRoute
+import com.generativemascot.app.data.KandinskyTaskPending
 import com.generativemascot.app.data.OnDeviceMascotGenerator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -29,8 +31,8 @@ class AcceptanceGreetingWorker(context: Context, params: WorkerParameters) : Cor
             if (app.heroStore.actionVideoFile(id, "greeting") == null) {
                 check(!request.completed) { "Приветствие уже создавалось; автоматический повтор отключён" }
                 if (request.route == GenerationRoute.OPENROUTER_DIRECT) {
-                    val key = app.openRouterSettings.apiKey() ?: error("Сохраните ключ OpenRouter в настройках")
-                    OnDeviceMascotGenerator(app.heroStore, key, app.falSettings.apiKey()).generatePerformanceVideo(id, request.token, listOf("greeting"))
+                    val key = app.openRouterSettings.apiKey() ?: if (BuildConfig.USE_KANDINSKY) "" else error("Сохраните ключ OpenRouter в настройках")
+                    OnDeviceMascotGenerator(app, app.heroStore, key, app.falSettings.apiKey()).generatePerformanceVideo(id, request.token, listOf("greeting"))
                 } else {
                     // An old server returns 404 here, not an unrelated default animation.
                     app.api.generateGreeting(id, request.token)
@@ -48,6 +50,8 @@ class AcceptanceGreetingWorker(context: Context, params: WorkerParameters) : Cor
             return Result.success(workDataOf(KEY_ID to id))
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: KandinskyTaskPending) {
+            return Result.retry()
         } catch (error: Exception) {
             val message = if (error is retrofit2.HttpException && error.code() == 404) {
                 "Командный сервер нужно обновить для автоприветствия. Другие платные анимации не запускались"

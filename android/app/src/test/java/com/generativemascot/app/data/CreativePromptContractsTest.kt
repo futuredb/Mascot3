@@ -36,6 +36,52 @@ class CreativePromptContractsTest {
     }
 
     @Test
+    fun humanStartingPosesVaryAndMostDesignsHaveNoSuggestedAccessory() {
+        val choice = CharacterCreationChoice("person", "neutral")
+        val designs = (0 until 96).map { mobileCharacterContract(it, choice) }
+        assertTrue(designs.map { it.visualSignature.bodyLanguage }.distinct().size >= 5)
+        assertTrue(designs.any { "cross-legged" in it.visualSignature.bodyLanguage })
+        assertTrue(designs.any { "crouch" in it.visualSignature.bodyLanguage })
+        val withAccessories = designs.count { it.behavior.signatureProp.isNotBlank() }
+        assertTrue(withAccessories in 1 until designs.size / 2)
+        designs.forEach { design ->
+            val prompt = buildCanonicalCharacterPrompt(requireNotNull(design.seed), choice, design)
+            assertTrue(prompt.contains("Starting pose: ${design.visualSignature.bodyLanguage}"))
+            assertTrue(prompt.contains("Leave the hands empty"))
+            assertFalse(prompt.contains("Include exactly the one documented personal prop"))
+        }
+    }
+
+    @Test
+    fun animalsAndReferencesDoNotReceiveInventedPropsOrHumanPoses() {
+        val animal = CharacterCreationChoice("animal", "neutral")
+        val designs = (0 until 32).map { mobileCharacterContract(it, animal) }
+        assertTrue(designs.all { it.behavior.signatureProp.isEmpty() })
+        assertTrue(designs.all { "paw" in it.visualSignature.bodyLanguage })
+        val reference = CharacterCreationChoice("person", "neutral", referencePath = "/private/reference.jpg")
+        val character = mobileCharacterContract(42, reference)
+        val prompt = buildCanonicalCharacterPrompt(42, reference, character)
+        assertFalse(prompt.contains(character.visualSignature.bodyLanguage))
+        assertTrue(prompt.contains("Use the reference's posture"))
+        assertTrue(prompt.contains("Do not invent a prop"))
+    }
+
+    @Test
+    fun anExplicitHeldItemRemainsPossibleAndAnimationUsesOnlyVisibleObjects() {
+        val choice = CharacterCreationChoice("person", "neutral", appearancePrompt = "hold one book")
+        val design = (0 until 32).map { mobileCharacterContract(it, choice) }
+            .first { it.behavior.signatureProp.isBlank() }
+        val seed = requireNotNull(design.seed)
+        val image = buildCanonicalCharacterPrompt(seed, choice, design)
+        val video = buildCharacterAnimationPrompt("idle", seed = seed, character = design)
+        assertTrue(image.contains(choice.appearancePrompt))
+        assertTrue(image.contains("unless the selected appearance explicitly calls for an object"))
+        assertTrue(video.contains("Keep empty hands empty of objects"))
+        assertFalse(video.contains("Handle only the established prop"))
+        validateResolvedVideoPrompt(video, "#00FF00")
+    }
+
+    @Test
     fun eightySequentialCharactersKeepDistinctCompositeIdentities() {
         val characters = (0 until 80).map(::mobileCharacterContract)
 
@@ -159,9 +205,14 @@ class CreativePromptContractsTest {
     }
 
     @Test
-    fun providerPackHasThirtyThreeCatalogActionsAndTwoHundredEightSeconds() {
-        assertEquals(33, HeroLocalStore.LIBRARY_VIDEO_ACTIONS.size)
-        assertEquals(208, HeroLocalStore.LIBRARY_VIDEO_ACTIONS.sumOf(::videoDurationSeconds))
+    fun providerPackIncludesDistinctChatTakesAndPreservesLegacyActions() {
+        assertEquals(75, HeroLocalStore.LIBRARY_VIDEO_ACTIONS.size)
+        val originalActions = HeroLocalStore.LIBRARY_VIDEO_ACTIONS - chatReactionVariantActions
+        assertEquals(208, originalActions.sumOf(::videoDurationSeconds))
+        for (action in chatReactionActions) {
+            assertEquals(action, HeroLocalStore.normalizeVideoAction(action))
+            assertEquals(action, animationContract(action, seed = 19).action)
+        }
         assertEquals(
             HeroLocalStore.LIBRARY_VIDEO_ACTIONS.size,
             HeroLocalStore.LIBRARY_VIDEO_ACTIONS.map { animationContract(it, seed = 19).actionGoal }.toSet().size,

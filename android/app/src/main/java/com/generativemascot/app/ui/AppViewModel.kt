@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.BackoffPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import java.util.concurrent.TimeUnit
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -20,6 +22,7 @@ import com.generativemascot.app.data.MascotDto
 import com.generativemascot.app.data.NameBody
 import com.generativemascot.app.data.SessionStore
 import com.generativemascot.app.data.HeroLocalStore
+import com.generativemascot.app.BuildConfig
 import com.generativemascot.app.data.GenerationRoute
 import com.generativemascot.app.data.OpenRouterKeyVerifier
 import com.generativemascot.app.data.OpenRouterSettingsStore
@@ -187,7 +190,7 @@ class AppViewModel(
         return true
     }
 
-    private fun directMode(): Boolean = openRouterSettings.isDirectModeEnabled()
+    private fun directMode(): Boolean = BuildConfig.USE_KANDINSKY || openRouterSettings.isDirectModeEnabled()
 
     private fun savedHeroName(mascotId: String, previous: MascotDto? = null): String? {
         val current = _state.value
@@ -274,7 +277,8 @@ class AppViewModel(
             }
             val currentMascotId = session.mascotId()
             val savedId = session.acceptedMascotId() ?: currentMascotId
-            val localId = savedId?.takeIf { heroStore.baseFile(it) != null }
+            val localId = savedId?.takeIf { !heroStore.isDeleted(it) && heroStore.baseFile(it) != null }
+                ?: heroStore.bundledDefaultId()
                 ?: heroStore.localMascotIds().firstOrNull()
             val shown = localId?.let { id ->
                 session.saveAcceptedMascot(id)
@@ -349,14 +353,15 @@ class AppViewModel(
             else if (shown != null) loadContext(interact = false)
             return
         }
-        val savedId = session.mascotId()
-        val acceptedId = session.acceptedMascotId() ?: savedId
+        val savedId = session.mascotId()?.takeUnless(heroStore::isDeleted)
+        val acceptedId = session.acceptedMascotId()?.takeUnless(heroStore::isDeleted) ?: savedId
         val unaccepted = acceptanceWorkflow.unacceptedIds()
         val localAccepted = acceptedId
             ?.takeIf { it !in unaccepted && heroStore.baseFile(it) != null }
             ?.let { MascotDto(id = it, name = heroStore.mascotName(it), status = "READY",
                 previewUrl = heroStore.baseFile(it)?.toURI()?.toString()) }
-        val localBundled = heroStore.localMascotIds().firstOrNull { it !in unaccepted }?.let { id ->
+        val defaultId = heroStore.bundledDefaultId()?.takeUnless { it in unaccepted }
+        val localBundled = (defaultId ?: heroStore.localMascotIds().firstOrNull { it !in unaccepted })?.let { id ->
             MascotDto(
                 id = id,
                 name = heroStore.mascotName(id),
@@ -379,7 +384,9 @@ class AppViewModel(
                 response.body() })
         // A menu or hero selection remains usable while the server is slow.
         if (selection != heroSelectionSeq || _state.value.greetingPending) return
-        val shown = restoredHomeHero(remote.restored, remote.accepted, localAccepted, remote.active, localBundled)
+        val shown = restoredHomeHero(remote.restored, remote.accepted, localAccepted, remote.active?.takeUnless {
+            heroStore.isDeleted(it.id) || (savedId == null && acceptedId == null && defaultId != null)
+        }, localBundled)
         val waiting = waitingForHero(shown)
         if (waiting) generateStartedAt = System.currentTimeMillis()
         generationGaveUp = false
@@ -450,7 +457,7 @@ class AppViewModel(
         _state.value.creating || _state.value.backgroundCreation -> "Сейчас уже создаётся персонаж. Дождись завершения этой задачи."
         _state.value.greetingPending -> "Сначала заверши создание предыдущего персонажа."
         _state.value.busy -> "Приложение ещё выполняет предыдущую задачу. Попробуй чуть позже."
-        !openRouterSettings.hasApiKey() -> "В этой сборке не найден ключ OpenRouter. Проверь настройки генерации."
+        !BuildConfig.USE_KANDINSKY && !openRouterSettings.hasApiKey() -> "В этой сборке не найден ключ OpenRouter. Проверь настройки генерации."
         !directMode() -> "Для создания персонажа включи OpenRouter в настройках генерации."
         else -> "Не удалось начать создание персонажа. Попробуй ещё раз."
     }
@@ -590,7 +597,10 @@ class AppViewModel(
             .addTag(if (animationsOnly) "animation-pack:$mascotId" else "draft-base:$mascotId")
             .setInputData(input.build())
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .apply {
+                if (BuildConfig.USE_KANDINSKY) setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
+                else setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
             .build()
         if (!animationsOnly) acceptanceWorkflow.saveDraft(mascotId)
         selected?.let {
@@ -863,6 +873,7 @@ class AppViewModel(
             val work = OneTimeWorkRequestBuilder<AcceptanceGreetingWorker>()
                 .setId(request.workId)
                 .setInputData(workDataOf(AcceptanceGreetingWorker.KEY_ID to id))
+                .apply { if (BuildConfig.USE_KANDINSKY) setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS) }
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             workManager.enqueueUniqueWork(AcceptanceGreetingWorker.uniqueName(id), ExistingWorkPolicy.KEEP, work)

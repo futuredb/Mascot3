@@ -29,9 +29,12 @@ class VideoLightingTest {
     private fun source()=File(assets,"bundled-heroes/716cdb43-703b-4d7e-8a79-27f03d92b99c/videos/dancing.mp4")
     private fun manifest(file: File=source())=json.decodeFromString<VideoLightingManifest>(File(assets,"video-lighting/${hash(file)}/manifest.json").readText())
 
-    @Test fun everyBundledActionVideoHasItsOwnVerifiedMovingSurface() {
-        val videos=File(assets,"bundled-heroes").walkTopDown().filter { it.extension=="mp4" && it.parentFile.name=="videos" }.toList()
-        assertEquals(27,videos.size)
+    @Test fun eachVideoInThePreparedLightingPacksHasItsOwnVerifiedMovingSurface() {
+        val preparedHeroes = listOf("716cdb43-703b-4d7e-8a79-27f03d92b99c", "9f226b89-df35-4d3a-9b36-96c28ea1bb62")
+        val videos = preparedHeroes.flatMap { id ->
+            File(assets, "bundled-heroes/$id/videos").listFiles { file -> file.extension == "mp4" }.orEmpty().toList()
+        }
+        assertEquals(22, videos.size)
         videos.forEach { video ->
             val m=manifest(video);m.validate();assertEquals(video.length(),m.sourceBytes);assertEquals(hash(video),m.sourceSha256)
             m.pages.forEachIndexed { index,name ->

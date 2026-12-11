@@ -34,6 +34,8 @@ internal val MascotChatIdentitySize = 136.dp
 internal val MascotChatIdentityStart = 20.dp
 internal val MascotChatIdentityTop = 29.dp
 
+internal data class ChatInlineFraming(val x: Float, val y: Float, val scale: Float)
+
 internal data class ChatFaceFraming(
     val videoCenter: Float,
     val videoScale: Float,
@@ -41,6 +43,8 @@ internal data class ChatFaceFraming(
     val stillScale: Float,
     val videoX: Float = .5f,
     val stillX: Float = .5f,
+    val inlineVideo: ChatInlineFraming? = null,
+    val inlineStill: ChatInlineFraming? = null,
 )
 
 // Bundled clips use different framing from their reference stills.
@@ -61,6 +65,7 @@ internal fun MascotChatIdentity(
     modifier: Modifier,
     circleBackground: Color,
     expansion: Float,
+    roundPortrait: Boolean = false,
     onClickLabel: String,
     onLongClick: (() -> Unit)?,
     overlay: @Composable BoxScope.() -> Unit,
@@ -68,11 +73,12 @@ internal fun MascotChatIdentity(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(percent = (50 * expansion).toInt())
+        val roundness = if (roundPortrait) 1f else expansion
+        val shape = RoundedCornerShape(percent = (50 * roundness).toInt())
         Box(
             Modifier.fillMaxSize().clip(shape)
-                .background(circleBackground.copy(alpha = expansion))
-                .border(1.dp, Color.White.copy(alpha = expansion), shape),
+                .background(circleBackground.copy(alpha = roundness))
+                .border(1.dp, Color.White.copy(alpha = roundness), shape),
             contentAlignment = Alignment.Center,
         ) {
             content()

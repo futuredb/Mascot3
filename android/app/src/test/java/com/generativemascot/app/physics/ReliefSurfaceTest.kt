@@ -8,7 +8,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReliefSurfaceTest {
-    private val ids=listOf("9f226b89-df35-4d3a-9b36-96c28ea1bb62","a83e9d30-1270-40e6-902c-b44774e84c17",PhysicsStore.PILOT_ID)
+    private val ids=listOf("9f226b89-df35-4d3a-9b36-96c28ea1bb62","729509cc-34bc-4b89-a3d4-7c953419316e",PhysicsStore.PILOT_ID)
     private fun pack(id:String):PhysicsPack {
         val root=File("src/main/assets/bundled-heroes/$id/physics")
         return Json { ignoreUnknownKeys=true }.decodeFromString(File(root,"${File(root,"active").readText().trim()}/manifest.json").readText())

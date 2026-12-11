@@ -63,15 +63,18 @@ class AnimationBatchPlannerTest {
             "proud", "affection", "surprised", "confused", "skeptical", "sad", "offended",
             "annoyed", "angry", "worried", "encouraging", "bored", "sleepy", "typing_reaction",
         )
-        assertEquals(expected.size, chatReactionActions.size)
-        assertEquals(expected, chatReactionActions.toSet())
+        assertEquals(expected, baseChatReactionActions.toSet())
+        assertEquals(expected, chatReactionVariantGoals.keys)
+        val allTakes = expected.flatMap { listOf(it, "${it}_2", "${it}_3") }.toSet()
+        assertEquals(63, chatReactionActions.size)
+        assertEquals(allTakes, chatReactionActions.toSet())
         val ready = setOf("idle", "thinking")
         val pending = setOf("angry", "greeting")
         val batch = validateAnimationBatch(planAnimationBatch(
-            ready, pending, expected.size - ready.size, eligibleActions = chatReactionActions,
+            ready, pending, allTakes.size - ready.size, eligibleActions = chatReactionActions,
         ))
         assertEquals("angry", batch.first())
-        assertEquals(expected - ready, batch.toSet())
+        assertEquals(allTakes - ready, batch.toSet())
     }
 
     @Test fun ambiguousPaidSubmissionCannotAutomaticallyRepeatAfterWorkerRestart() {

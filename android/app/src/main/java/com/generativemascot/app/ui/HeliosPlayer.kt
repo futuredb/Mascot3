@@ -1,5 +1,6 @@
 package com.generativemascot.app.ui
 
+import com.generativemascot.app.data.useProviderRelay
 import android.os.Handler
 import android.os.Looper
 import android.util.AtomicFile
@@ -30,7 +31,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-private val reactorHttp = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
+private val reactorHttp = OkHttpClient.Builder().useProviderRelay().callTimeout(20, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
 
 internal class HeliosPlayerController {
     var view: WebView? = null

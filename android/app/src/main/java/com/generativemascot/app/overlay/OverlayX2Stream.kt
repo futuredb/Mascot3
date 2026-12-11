@@ -1,5 +1,6 @@
 package com.generativemascot.app.overlay
 
+import com.generativemascot.app.data.useProviderRelay
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
@@ -28,7 +29,7 @@ internal class OverlayX2Stream(context: Context, private val heroId: String, pri
     private var web: WebView? = null
     private var disposed = false
     private val main = Handler(Looper.getMainLooper())
-    private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
+    private val http = OkHttpClient.Builder().useProviderRelay().callTimeout(20, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
     init {
         setBackgroundColor(Color.TRANSPARENT)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO

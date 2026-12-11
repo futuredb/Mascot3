@@ -10,7 +10,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalDepthPackTest {
-    private val ids = listOf("9f226b89-df35-4d3a-9b36-96c28ea1bb62", "a83e9d30-1270-40e6-902c-b44774e84c17")
+    private val ids = listOf("9f226b89-df35-4d3a-9b36-96c28ea1bb62", "729509cc-34bc-4b89-a3d4-7c953419316e")
     private fun directory(id: String): File {
         val root = File("src/main/assets/bundled-heroes/$id/physics")
         return File(root, File(root,"active").readText().trim())

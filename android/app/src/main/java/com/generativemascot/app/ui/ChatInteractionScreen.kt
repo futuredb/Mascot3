@@ -1,5 +1,6 @@
 package com.generativemascot.app.ui
 
+import com.generativemascot.app.data.ProviderRoutePreferences
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
@@ -150,6 +151,7 @@ internal fun ChatInteractionScreen(selectedIndex: Int,
                 color = Color.Black.copy(alpha = .08f))
             ChatCapabilitiesCard(calendarEnabled, onCalendarChange, profanityEnabled, onProfanityChange,
                 controlsEnabled = integrationsEnabled)
+            ProviderRouteSwitch()
             HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 10.dp),
                 color = Color.Black.copy(alpha = .08f))
             Row(Modifier.fillMaxWidth().toggleable(value = streamChoice, role = Role.Switch,
@@ -184,5 +186,26 @@ internal fun ChatInteractionScreen(selectedIndex: Int,
             onClick = { onSave(choice, overlayStreamChoice, streamChoice) },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 33.dp),
         )
+    }
+}
+
+@Composable
+internal fun ProviderRouteSwitch() {
+    var useProxy by remember { mutableStateOf(ProviderRoutePreferences.usesRelay()) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Прокси Mascot", fontFamily = SbSansDisplayMedium, fontSize = 15.sp, color = FigmaInk)
+            Text(
+                if (useProxy) "Чат и генерация через сервер Mascot"
+                else "Прямое подключение. При необходимости включите VPN телефона.",
+                fontFamily = SbSansTextMedium, fontSize = 12.sp, lineHeight = 16.sp,
+                color = FigmaInk.copy(alpha = .55f),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        MascotSettingsSwitch("Прокси Mascot", useProxy) { enabled ->
+            ProviderRoutePreferences.setUsesRelay(enabled)
+            useProxy = enabled
+        }
     }
 }

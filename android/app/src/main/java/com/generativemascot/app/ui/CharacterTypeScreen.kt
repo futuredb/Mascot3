@@ -199,7 +199,7 @@ internal fun CharacterTypeScreen(
                 Text("Загрузить реф", fontFamily = SbSansTextRegular, fontSize = 14.sp, color = Color.Black.copy(alpha = .5f))
             }
         } else {
-            CreationReferenceThumbnail(referencePath, Modifier.offset(x = sx * 25, y = sy * 55).size(sx * 38, sy * 34),
+            CreationReferenceThumbnail(referencePath, Modifier.offset(x = sx * 25, y = sy * 48).size(sx * 88, sy * 48),
                 onReference, onRemoveReference)
         }
     }

@@ -44,6 +44,12 @@ class ChatProfanityTest {
 
         store.saveCommunication("rex", initial.withLevel(CommunicationTrait.PROFANITY, 100))
         assertTrue(chat.send("А теперь?").getString("reply").startsWith("Бля,"))
+        assertTrue(prompts.last().contains("минимум три разных матерных выражения"))
+        assertFalse(prompts.last().contains("жёсткие дружеские подколы"))
+        store.saveCommunication("rex", initial.withLevel(CommunicationTrait.PROFANITY, 100)
+            .withLevel(CommunicationTrait.HUMOR, 100))
+        chat.send("Ну давай, прожарь меня")
+        assertTrue(prompts.last().contains("жёсткие дружеские подколы"))
         store.saveCommunication("rex", initial.withLevel(CommunicationTrait.PROFANITY, 0))
         assertEquals("Понятно, продолжим.", chat.send("Продолжай").getString("reply"))
         assertTrue(prompts.last().contains("Мат (0/100)"))
@@ -103,6 +109,7 @@ class ChatProfanityTest {
         assertEquals("Бля, окей, буду.", enforceChatProfanity("Окей, буду.", true))
         assertEquals("Да, блядь, буду.", enforceChatProfanity("Да, блядь, буду.", true))
         assertEquals("Бля, понял.", enforceChatProfanity("Бля, понял.", true))
+        assertEquals("Охуенно получилось!", enforceChatProfanity("Охуенно получилось!", true))
         assertEquals("Окей, буду.", enforceChatProfanity("Окей, буду.", false))
     }
 
@@ -144,8 +151,8 @@ class ChatProfanityTest {
         repeat(12) { chat.send("Объясни это проще") }
         assertEquals(listOf(true), saved)
         assertTrue(prompts.last().contains("ВКЛЮЧЁН постоянный режим"))
-        assertTrue(prompts.last().contains("В КАЖДОМ ответе используй минимум одно"))
-        assertTrue(prompts.last().contains("и не жди, пока пользователь снова выругается"))
+        assertTrue(prompts.last().contains("минимум три разных матерных выражения"))
+        assertTrue(prompts.last().contains("Это правило действует и на нейтральные сообщения"))
         chat.send("Давай без мата")
         chat.send("Расскажи ещё")
         assertEquals(listOf(true, false), saved)

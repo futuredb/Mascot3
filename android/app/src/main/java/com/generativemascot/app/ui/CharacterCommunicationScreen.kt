@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -52,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -93,7 +93,7 @@ internal val characterSettingsBackground = Brush.verticalGradient(
 @Composable
 internal fun CommunicationSliders(
     profile: CharacterCommunication, onChange: (CharacterCommunication) -> Unit, modifier: Modifier = Modifier,
-    rowHeight: Dp = 48.dp, gap: Dp = 12.dp, enabled: Boolean = true, lockCountdown: String? = null,
+    rowHeight: Dp = 50.dp, gap: Dp = 12.dp, enabled: Boolean = true, lockCountdown: String? = null,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
         CommunicationTrait.entries.forEach { trait ->
@@ -110,37 +110,47 @@ private fun CommunicationSlider(
     title: String, label: String, level: Int, onChange: (Int) -> Unit, height: Dp, enabled: Boolean, countdown: String?,
 ) {
     val shape = RoundedCornerShape(13.dp)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height).clip(shape).background(Color.White)
-        .border(1.dp, Color(0xffdfdfdf), shape)) {
-        BoxWithConstraints(Modifier.fillMaxSize().alpha(if (countdown == null) 1f else .46f)) {
-            val inset = 11.dp
-            val center = inset + (maxWidth - inset * 2) * (level / 100f)
-            val fill = center + inset
-            val finishesRight = level == 100
-            Box(Modifier.fillMaxHeight().width(fill).clip(RoundedCornerShape(topEnd = 13.dp, bottomEnd = 13.dp))
-                .background(Brush.horizontalGradient(listOf(Color(0xffc9cbca), Color(0xffbfc0c0),
-                    if (finishesRight) Color(0xffd9d9d9) else Color(0xfff1f1f1)))))
-            for (position in 0..2) {
-                val marker = inset + (maxWidth - inset * 2) * (position / 2f)
-                Box(Modifier.align(Alignment.CenterStart).offset(x = marker - 3.dp)
-                    .size(6.dp).background(Color.Black.copy(alpha = .12f), CircleShape))
-            }
-            Box(Modifier.align(Alignment.CenterStart).offset(x = center - 7.dp).width(14.dp)
-                .height((height - 10.dp).coerceAtLeast(18.dp)).background(Color.White, CircleShape),
-                contentAlignment = Alignment.Center) {
-                Box(Modifier.size(6.dp).background(Color(0xffe5e5e5), CircleShape))
-            }
-            Text(label, Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = if (countdown == null) 24.dp else 96.dp),
-                fontFamily = SbSansTextRegular, fontSize = 12.sp, letterSpacing = 0.sp, color = Color(0xff414241),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val locked = countdown != null
+    val trackColor = if (locked) Color(0xff939394) else Color.White
+    val markerColor = Color.Black.copy(alpha = if (locked) .14f else .09f)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).clip(shape).background(trackColor)
+        .border(1.dp, Color.Black.copy(alpha = .07f), shape)) {
+        val inset = 11.dp
+        val center = inset + (maxWidth - inset * 2) * (level / 100f)
+        if (!locked && level > 0) {
+            Box(Modifier.fillMaxHeight().width(center + inset)
+                .clip(RoundedCornerShape(topEnd = 13.dp, bottomEnd = 13.dp))
+                .background(Brush.horizontalGradient(listOf(Color.White, Color(0xffe6e7e7)))))
         }
-        if (countdown != null) Row(
-            Modifier.align(Alignment.CenterEnd).padding(end = 26.dp)
-                .background(FigmaInk, CircleShape).padding(horizontal = 5.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.Lock, null, Modifier.size(9.dp), tint = Color.White)
-            Text(countdown, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 9.sp, lineHeight = 10.sp)
+        for (position in 0..2) {
+            val marker = inset + (maxWidth - inset * 2) * (position / 2f)
+            Box(Modifier.align(Alignment.CenterStart).offset(x = marker - 3.dp)
+                .size(6.dp).background(markerColor, CircleShape))
+        }
+        val labelStart = 24.dp
+        val labelEnd = if (locked) maxWidth - 86.dp else maxWidth - 22.dp
+        val labelWidth = (if (level == 0) labelEnd else minOf(labelEnd, center - 10.dp)) - labelStart
+        val labelStyle = TextStyle(color = FigmaInk, fontFamily = SbSansDisplayMedium, fontSize = 15.sp)
+        val measurer = rememberTextMeasurer()
+        val naturalWidth = measurer.measure(label, labelStyle, softWrap = false, maxLines = 1).size.width
+        val availableWidth = with(LocalDensity.current) { labelWidth.roundToPx() }
+        val scale = ((availableWidth - 1f) / naturalWidth.coerceAtLeast(1)).coerceIn(.75f, 1f)
+        Text(label, Modifier.align(Alignment.CenterStart).offset(x = labelStart)
+            .width(labelWidth.coerceAtLeast(1.dp)),
+            style = labelStyle.copy(fontSize = labelStyle.fontSize * scale),
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.align(Alignment.CenterStart).offset(x = center - 2.dp)
+            .width(4.dp).height((height - 16.dp).coerceAtLeast(18.dp))
+            .background(if (locked) Color(0xff464647) else Color.Black, CircleShape))
+        countdown?.let { time ->
+            Row(
+                Modifier.align(Alignment.CenterEnd).padding(end = 20.dp)
+                    .background(Color.Black, CircleShape).padding(horizontal = 5.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Lock, null, Modifier.size(9.dp), tint = Color.White)
+                Text(time, color = Color.White, fontFamily = SbSansTextRegular, fontSize = 9.sp, lineHeight = 10.sp)
+            }
         }
         Slider(
             value = level.toFloat(), onValueChange = { onChange(it.toInt()) }, valueRange = 0f..100f, steps = 1,
@@ -181,7 +191,7 @@ internal fun EditCommunicationNotes(notes: String, onSave: (String) -> Unit, onC
 @Composable
 internal fun CreationCommunicationPage(
     preview: Int, profile: CharacterCommunication, onChange: (CharacterCommunication) -> Unit,
-    onBack: () -> Unit, onSave: () -> Unit,
+    onBack: () -> Unit, manner: Int, onMannerChange: (Int) -> Unit, onSave: () -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     MascotSystemBars(Color(0xfff2f2f2))
@@ -208,13 +218,16 @@ internal fun CreationCommunicationPage(
         Spacer(Modifier.height(42.dp))
         val heading = profile.notes.ifBlank { profile.summary() }
         Text(heading.ifBlank { "Как с тобой общаться" }, Modifier.padding(horizontal = 30.dp),
-            fontFamily = SbSansDisplayMedium, fontSize = 20.sp, lineHeight = 24.sp, maxLines = 3,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            fontFamily = SbSansDisplayMedium, fontSize = 20.sp, lineHeight = 24.sp, textAlign = TextAlign.Center,
             color = if (heading.isBlank()) Color(0xff767676) else FigmaInk)
         Text("стиль общения", Modifier.padding(top = 6.dp), fontFamily = SbSansTextRegular, fontSize = 12.sp,
             color = Color(0xff727272))
         CommunicationSliders(profile, onChange, Modifier.padding(top = 24.dp).widthIn(max = 400.dp)
-            .fillMaxWidth(.84f), gap = 16.dp)
+            .fillMaxWidth(.84f))
+        Box(Modifier.padding(top = 12.dp).widthIn(max = 400.dp).fillMaxWidth(.84f)) {
+            val label = when (manner) { 0 -> "Рвано"; 100 -> "Иносказательно"; else -> "Ясно, понятно" }
+            CommunicationSlider("Манера речи", label, manner, onMannerChange, 50.dp, true, null)
+        }
         Row(Modifier.padding(top = 64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             MascotSmallCircleAction(Icons.Rounded.Edit, "Добавить описание", { editing = true }, FigmaInk, Color.White)
@@ -225,8 +238,8 @@ internal fun CreationCommunicationPage(
 }
 
 private val communicationSaveButtonHeight = 50.dp
-private val settingsPortraitWidth = 275.dp
-private val settingsPortraitHeight = 290.dp
+internal val settingsPortraitWidth = 275.dp
+internal val settingsPortraitHeight = 290.dp
 
 private data class CharacterSettingsPreview(val name: String, val portrait: Painter? = null)
 
@@ -302,7 +315,6 @@ internal fun CharacterCommunicationSettings(
             keyboard?.hide()
         }
     }
-    var editingNotes by rememberSaveable(heroId) { mutableStateOf(false) }
     var error by rememberSaveable(heroId) { mutableStateOf(false) }
     val preview = rememberCharacterSettingsPreview(heroId, name, portrait)
     val headingHeight = with(LocalDensity.current) { 60.sp.toDp() }
@@ -312,7 +324,7 @@ internal fun CharacterCommunicationSettings(
     Box(Modifier.fillMaxSize().background(characterSettingsBackground).navigationBarsPadding().imePadding()) {
         if (editingName) {
             HeroNameEditScene(nameDraft, portrait, { nameDraft = it }, confirmName,
-                onCancel = { editingName = false })
+                onCancel = { editingName = false }, settingsPortrait = true)
         } else Column(
             Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding()
                 .padding(bottom = communicationSaveButtonHeight + saveButtonPadding * 2 + 24.dp),
@@ -340,10 +352,8 @@ internal fun CharacterCommunicationSettings(
                 nameDraft = heroNameDraft(name)
                 editingName = true
             }, FigmaInk, Color.White, modifier = Modifier.size(40.dp))
-            val portraitOffset = rememberMascotPortraitBob()
             MascotTransition(preview, Modifier.padding(top = 12.dp)
-                .size(settingsPortraitWidth, settingsPortraitHeight)
-                .graphicsLayer { translationY = portraitOffset.value.dp.toPx() },
+                .size(settingsPortraitWidth, settingsPortraitHeight),
             ) { displayed ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     displayed.portrait?.let { Image(it, displayed.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
@@ -363,22 +373,20 @@ internal fun CharacterCommunicationSettings(
                         val active = hero.id == heroId
                         val label = if (active) name else hero.name ?: "Персонаж"
                         val thumbnail = hero.baseStill ?: hero.baseFrames.firstOrNull()
-                        val avatarBackground = if (active) Brush.verticalGradient(listOf(Color(0xfffbc293), Color(0xffecdfd9)))
-                            else androidx.compose.ui.graphics.SolidColor(Color(0xffdee2e2))
-                        Box(Modifier.size(54.dp).clip(CircleShape).background(avatarBackground)
+                        val palette = heroPalette(if (active) portrait ?: thumbnail else thumbnail)
+                        val avatarBackground = Brush.verticalGradient(listOf(palette.bottom, palette.end))
+                        Box(Modifier.size(54.dp).alpha(if (active) 1f else .55f).clip(CircleShape).background(avatarBackground)
                             .semantics { selected = active }
                             .then(if (active) Modifier else Modifier.mascotClickable(onClickLabel = label) { onSelect(hero.id) }),
                             contentAlignment = Alignment.Center) {
                             AsyncImage(resolveMediaUrl(if (active) portrait ?: thumbnail else thumbnail), label,
-                                Modifier.size(48.dp).graphicsLayer {
-                                    if (active) translationY = portraitOffset.value.dp.toPx() else translationY = 0f
-                                },
+                                Modifier.size(48.dp),
                                 contentScale = ContentScale.Fit)
                         }
                     }
                 }
             }
-            SettingsCard("Стиль общения", action = { editingNotes = true }) {
+            SettingsCard("Стиль общения") {
                 if (profile.notes.isNotBlank()) {
                     Text(profile.notes, color = FigmaInk, fontFamily = SbSansTextRegular,
                         fontSize = 14.sp, lineHeight = 20.sp)
@@ -388,17 +396,13 @@ internal fun CharacterCommunicationSettings(
             Spacer(Modifier.height(28.dp))
             CalendarSettingsCards(heroId)
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+        if (!editingName) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .padding(vertical = saveButtonPadding, horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (error) Text("Не удалось сохранить стиль общения", color = Color(0xff9e3030), fontSize = 13.sp)
-            CommunicationSaveButton(enabled = !editingName || nameDraft.text.isNotBlank(), onClick = {
-                if (editingName) confirmName()
-                error = !onSave(profile)
-            })
+            CommunicationSaveButton(onClick = { error = !onSave(profile) })
         }
     }
-    if (editingNotes) EditCommunicationNotes(profile.notes, { updateProfile(profile.copy(notes = it)) }, { editingNotes = false })
 }
 
 @Composable
@@ -445,6 +449,7 @@ private fun CalendarSettingsCards(heroId: String) {
             else if (granted(Manifest.permission.READ_CALENDAR)) saveAccess(true)
             else showCalendarConsent = true
         }
+        ProviderRouteSwitch()
     }
     if (showCalendarConsent) MascotConfirmationSheet(
         title = "Подключить Google Calendar?",
@@ -474,17 +479,13 @@ internal fun MascotSwitchTrack(checked: Boolean) {
 }
 
 @Composable
-private fun SettingsCard(title: String, action: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.widthIn(max = 360.dp).fillMaxWidth(.82f)
-        .background(Color.White.copy(alpha = .8f), RoundedCornerShape(32.dp)).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, Modifier.weight(1f), color = FigmaInk, fontFamily = SbSansDisplayMedium, fontSize = 16.sp)
-            if (action != null) IconButton(onClick = action, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Edit, "Добавить описание стиля", Modifier.size(16.dp), tint = FigmaInk)
-            }
-        }
+private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 24.dp)
+            .background(Color.White.copy(alpha = .8f), RoundedCornerShape(32.dp)).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(title, color = FigmaInk, fontFamily = SbSansTextRegular, fontSize = 17.sp)
         content()
     }
 }

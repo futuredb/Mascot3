@@ -564,7 +564,7 @@ class OverlayTest {
     }
 
     @Test fun stickyRestartWhileLockedRestoresTheSelectedHeroAndCompactState() {
-        val selectedId = "a83e9d30-1270-40e6-902c-b44774e84c17"
+        val selectedId = "729509cc-34bc-4b89-a3d4-7c953419316e"
         val folder = savedHero(selectedId)
         ShadowSettings.setCanDrawOverlays(true)
         val power = shadowOf(context.getSystemService(PowerManager::class.java))
@@ -966,7 +966,7 @@ class OverlayTest {
     }
 
     @Test fun savedImagesAreNormalizedWithoutGeneratingOrChangingMedia() {
-        listOf(heroId, "a83e9d30-1270-40e6-902c-b44774e84c17", "716cdb43-703b-4d7e-8a79-27f03d92b99c").forEach { id ->
+        listOf(heroId, "729509cc-34bc-4b89-a3d4-7c953419316e", "716cdb43-703b-4d7e-8a79-27f03d92b99c").forEach { id ->
             val folder = savedHero(id)
             val before = File(folder, "base.png").readBytes()
             val art = loadOverlayArtwork(context, id)
@@ -1798,7 +1798,7 @@ class OverlayTest {
     @Test fun renderActualAndroidOverlayForAllThreeHeroes() {
         val output = System.getenv("MASCOT3_OVERLAY_OUTPUT")?.let(::File) ?: return
         output.mkdirs()
-        listOf("akim" to heroId, "mars" to "a83e9d30-1270-40e6-902c-b44774e84c17",
+        listOf("akim" to heroId, "zeta" to "729509cc-34bc-4b89-a3d4-7c953419316e",
             "una" to "716cdb43-703b-4d7e-8a79-27f03d92b99c").forEach { (name, id) ->
             val folder = savedHero(id)
             val source = File(output, "$name-source.png")

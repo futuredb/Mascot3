@@ -7,7 +7,7 @@ import android.os.Build
 import java.io.File
 import java.net.URI
 
-private data class ChatHeadCrop(val x: Float, val y: Float, val scale: Float)
+private data class ChatHeadCrop(val x: Float, val y: Float, val scale: Float, val inline: ChatInlineFraming)
 
 internal fun estimateChatFaceFraming(still: File?, neutralUrl: String?, idleUrl: String?, fallback: ChatFaceFraming): ChatFaceFraming {
     fun localFile(url: String?): File? = url?.let { runCatching { File(URI(it.substringBefore('?'))) }.getOrNull() }
@@ -27,7 +27,8 @@ internal fun estimateChatFaceFraming(still: File?, neutralUrl: String?, idleUrl:
     return fallback.copy(videoCenter = videoCrop?.y ?: fallback.videoCenter,
         videoScale = videoCrop?.scale ?: fallback.videoScale, videoX = videoCrop?.x ?: fallback.videoX,
         stillCenter = stillCrop?.y ?: fallback.stillCenter, stillScale = stillCrop?.scale ?: fallback.stillScale,
-        stillX = stillCrop?.x ?: fallback.stillX)
+        stillX = stillCrop?.x ?: fallback.stillX,
+        inlineVideo = videoCrop?.inline, inlineStill = stillCrop?.inline)
 }
 
 private fun measureHead(source: Bitmap): ChatHeadCrop? {
@@ -62,5 +63,15 @@ private fun measureHead(source: Bitmap): ChatHeadCrop? {
     val centerY = ((top + headEnd) / 2f - h / 2f) / 128f + .5f
     val scale = minOf(128f * .70f / (right - left + 1), 128f * .61f / (headEnd - top + 1))
         .coerceIn(1.35f, 4.2f)
-    return ChatHeadCrop(centerX, centerY, scale)
+    val body = rows.values.flatten()
+    val bodyLeft = body.minOf { it % w }
+    val bodyRight = body.maxOf { it % w }
+    val inlineScale = minOf(128f * 1.17f / (bottom - top + 1), 128f * .72f / (bodyRight - bodyLeft + 1))
+        .coerceIn(1f, 3.6f)
+    val inline = ChatInlineFraming(
+        x = ((bodyLeft + bodyRight) / 2f - w / 2f) / 128f + .5f,
+        y = ((top + bottom) / 2f - h / 2f) / 128f + .5f,
+        scale = inlineScale,
+    )
+    return ChatHeadCrop(centerX, centerY, scale, inline)
 }

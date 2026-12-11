@@ -32,6 +32,7 @@ internal fun HeroNameEditScene(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    settingsPortrait: Boolean = false,
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -61,8 +62,13 @@ internal fun HeroNameEditScene(
             contentAlignment = Alignment.Center) {
             HomeFigmaIcon("hero-confirm", "Сохранить имя", size = 18.dp)
         }
-        AsyncImage(resolveMediaUrl(portrait), null,
-            Modifier.align(Alignment.TopCenter).offset(y = scale * 249).size(scale * 335, scale * 354),
-            contentScale = ContentScale.Crop)
+        AsyncImage(
+            resolveMediaUrl(portrait), null,
+            Modifier.align(Alignment.TopCenter).offset(y = scale * 249).then(
+                if (settingsPortrait) Modifier.size(settingsPortraitWidth, settingsPortraitHeight)
+                else Modifier.size(scale * 335, scale * 354),
+            ),
+            contentScale = if (settingsPortrait) ContentScale.Fit else ContentScale.Crop,
+        )
     }
 }

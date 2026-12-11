@@ -1,0 +1,1 @@
+{"mascot_id":"729509cc-34bc-4b89-a3d4-7c953419316e","default_action":"thinking","clips":[{"id":"thinking","file":"thinking.mp4","duration_ms":6592,"qa_file":"thinking.qa.json"},{"id":"greeting","file":"greeting.mp4","duration_ms":6592,"qa_file":"greeting.qa.json"}],"transitions":[]}

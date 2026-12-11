@@ -39,6 +39,7 @@ import com.generativemascot.app.data.HeroLocalStore
 import com.generativemascot.app.data.ChatAnimationClip
 import com.generativemascot.app.data.GenerationRoute
 import com.generativemascot.app.data.chatReactionActions
+import com.generativemascot.app.BuildConfig
 import com.generativemascot.app.data.defaultAnimationBatchSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -135,7 +136,7 @@ fun AnimationLibraryScreen(
     }
     val readyCount = progress.readyCount
     var selectedCount by rememberSaveable(mascotId) {
-        mutableIntStateOf(defaultAnimationBatchSize(progress.remainingCount))
+        mutableIntStateOf(if (BuildConfig.USE_KANDINSKY) minOf(1, progress.remainingCount) else defaultAnimationBatchSize(progress.remainingCount))
     }
     LaunchedEffect(progress.remainingCount) {
         selectedCount = if (progress.remainingCount == 0) 0 else selectedCount.coerceIn(1, progress.remainingCount)
@@ -348,7 +349,7 @@ fun AnimationLibraryScreen(
                         Button(
                             onClick = {
                                 if (greetingRequiresResume) onResumeGreeting() else {
-                                    selectedCount = defaultAnimationBatchSize(progress.remainingCount)
+                                    selectedCount = if (BuildConfig.USE_KANDINSKY) minOf(1, progress.remainingCount) else defaultAnimationBatchSize(progress.remainingCount)
                                     confirmPack = true
                                 }
                             }, enabled = !inProgress && !syncing && progress.remainingCount > 0,

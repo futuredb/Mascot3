@@ -1,5 +1,6 @@
 package com.generativemascot.app.ui
 
+import com.generativemascot.app.BuildConfig
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.tween
@@ -434,62 +435,66 @@ fun SettingsScreen(
                 Text("Оплата генерации", fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
-            Text("Выберите один вариант", color = Ink.copy(alpha = .62f))
             TextButton(onClick = onBehaviorSettings) { Text("Поведение героя") }
-            Spacer(Modifier.height(20.dp))
-            GenerationOption(
-                title = "Наш сервер",
-                description = "Всё уже настроено. Генерацию оплачивает команда.",
-                selected = !openRouterChosen,
-                enabled = !generationLocked && !openRouterChecking,
-                onClick = {
-                    openRouterChosen = false
-                    onUseTeamServer()
-                },
-            )
-            Spacer(Modifier.height(12.dp))
-            GenerationOption(
-                title = "Свой OpenRouter",
-                description = "Вставьте свой ключ — оплата пойдёт с вашего баланса.",
-                selected = openRouterChosen,
-                enabled = !generationLocked && !openRouterChecking,
-                onClick = { openRouterChosen = true },
-            )
-
-            if (openRouterChosen) {
-                Spacer(Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = openRouterKeyDraft,
-                    onValueChange = onOpenRouterKey,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (openRouterKeyPresent) "Новый ключ, если хотите заменить" else "Ключ OpenRouter") },
-                    placeholder = { Text("sk-or-v1-…") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
+            if (BuildConfig.USE_KANDINSKY) {
+                Text("Персонажей и анимации создаёт Kandinsky 6.5. Приложение подключается к API напрямую.")
+            } else {
+                Text("Выберите один вариант", color = Ink.copy(alpha = .62f))
+                Spacer(Modifier.height(20.dp))
+                GenerationOption(
+                    title = "Наш сервер",
+                    description = "Всё уже настроено. Генерацию оплачивает команда.",
+                    selected = !openRouterChosen,
                     enabled = !generationLocked && !openRouterChecking,
+                    onClick = {
+                        openRouterChosen = false
+                        onUseTeamServer()
+                    },
                 )
                 Spacer(Modifier.height(12.dp))
-                PrimaryButton(
-                    text = when {
-                        openRouterChecking -> "Проверяем ключ…"
-                        generationRoute == GenerationRoute.OPENROUTER_DIRECT && openRouterKeyDraft.isBlank() ->
-                            "OpenRouter подключён"
-                        openRouterKeyPresent && openRouterKeyDraft.isBlank() -> "Использовать сохранённый ключ"
-                        else -> "Подключить OpenRouter"
-                    },
-                    enabled = !generationLocked && !openRouterChecking &&
-                        (openRouterKeyDraft.isNotBlank() ||
-                            openRouterKeyPresent && generationRoute != GenerationRoute.OPENROUTER_DIRECT),
-                    onClick = onUseOpenRouter,
+                GenerationOption(
+                    title = "Свой OpenRouter",
+                    description = "Вставьте свой ключ — оплата пойдёт с вашего баланса.",
+                    selected = openRouterChosen,
+                    enabled = !generationLocked && !openRouterChecking,
+                    onClick = { openRouterChosen = true },
                 )
-                openRouterMessage?.let { message ->
-                    Spacer(Modifier.height(10.dp))
-                    Text(message, color = Ink.copy(alpha = .68f), fontSize = 14.sp)
+
+                if (openRouterChosen) {
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = openRouterKeyDraft,
+                        onValueChange = onOpenRouterKey,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (openRouterKeyPresent) "Новый ключ, если хотите заменить" else "Ключ OpenRouter") },
+                        placeholder = { Text("sk-or-v1-…") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        enabled = !generationLocked && !openRouterChecking,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton(
+                        text = when {
+                            openRouterChecking -> "Проверяем ключ…"
+                            generationRoute == GenerationRoute.OPENROUTER_DIRECT && openRouterKeyDraft.isBlank() ->
+                                "OpenRouter подключён"
+                            openRouterKeyPresent && openRouterKeyDraft.isBlank() -> "Использовать сохранённый ключ"
+                            else -> "Подключить OpenRouter"
+                        },
+                        enabled = !generationLocked && !openRouterChecking &&
+                            (openRouterKeyDraft.isNotBlank() ||
+                                openRouterKeyPresent && generationRoute != GenerationRoute.OPENROUTER_DIRECT),
+                        onClick = onUseOpenRouter,
+                    )
+                    openRouterMessage?.let { message ->
+                        Spacer(Modifier.height(10.dp))
+                        Text(message, color = Ink.copy(alpha = .68f), fontSize = 14.sp)
+                    }
                 }
-            }
-            if (generationLocked) {
-                Spacer(Modifier.height(16.dp))
-                Text("Сейчас идёт генерация. Выбор можно поменять после её завершения.", color = MaterialTheme.colorScheme.error)
+                if (generationLocked) {
+                    Spacer(Modifier.height(16.dp))
+                    Text("Сейчас идёт генерация. Выбор можно поменять после её завершения.", color = MaterialTheme.colorScheme.error)
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -537,7 +542,12 @@ fun statusLabel(status: String) = when (status) {
     else -> "Работает автоматически"
 }
 
-fun stateTitle(key: String?) = when (key) {
+fun stateTitle(key: String?): String {
+    val base = key?.let { com.generativemascot.app.data.chatReactionBase(it) }
+    return if (key != null && base != key) "${baseStateTitle(base)} · ${key.last()}" else baseStateTitle(key)
+}
+
+private fun baseStateTitle(key: String?) = when (key) {
     "idle" -> "Живёт"
     "rest", "resting" -> "Отдыхает"
     "eating" -> "Ест"

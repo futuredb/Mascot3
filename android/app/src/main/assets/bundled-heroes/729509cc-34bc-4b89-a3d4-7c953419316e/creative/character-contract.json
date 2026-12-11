@@ -1,0 +1,43 @@
+{
+    "seed": 228376721,
+    "fingerprint": "0e7e2b35d4f4f5aee6cf5566131c247afccf90e61673080bd8070bd90010db9c",
+    "body": {
+        "archetype": "person",
+        "subject": "an original stylized human character",
+        "visibleParts": "one human head, torso, two arms, two hands, two legs and two feet",
+        "movementContacts": "torso, arms and legs",
+        "front": "the face and chest",
+        "scale": "a compact widget-sized miniature; any body detail and the single personal prop are smaller than the torso"
+    },
+    "visualSignature": {
+        "primarySilhouetteCue": "a tapered teardrop silhouette with clear negative space around every appendage",
+        "secondaryReadableDetail": "a single asymmetric cheek patch with a clean outer edge",
+        "bodyLanguage": "quiet readiness with the torso gently compressed before movement"
+    },
+    "behavior": {
+        "motivation": "Express the selected character traits: Дерзкий и уверенный в себе. Любопытный, любит исследовать новое",
+        "worldview": "Дерзкий и уверенный в себе. Любопытный, любит исследовать новое",
+        "movementSignature": "Deliberate anticipation leads to a theatrical release and a slightly late, soft secondary follow-through.",
+        "recurringMannerism": "It marks completed actions with one restrained self-approving accent.",
+        "idlePerformance": "Measured breathing, one miniature presentation gesture, a composed look and a satisfied reset.",
+        "joyfulPerformance": "It receives attention formally, loses composure in one warm flourish and neatly restores its home pose.",
+        "sleepPerformance": "It arranges a ceremonious bedtime shape, softens into steady breathing, makes one tiny dream-performance and wakes with decorum.",
+        "dancePerformance": "A compact theatrical phrase has a clear opening, playful escalation and elegant recovery without copying a known dance.",
+        "actingVocabulary": "Lead with a confident shoulder and direct gaze. Use crisp open-hand gestures, decisive wrist turns and short held poses; finish with controlled asymmetry rather than hiding the hands.",
+        "signatureProp": "one small presentation charm with a clean silhouette that fits fully in one hand"
+    },
+    "palette": "soft pearl grey, teal and silvery blue",
+    "materialAndTechnique": "stylized three-dimensional animated-film character, dimensional sculpted forms, detailed but natural human face, soft realistic materials and lighting; not pixel art or flat illustration",
+    "faceSystem": "one clean facial color block containing two clear eyes and minimal movable features",
+    "plasticity": "small precise impulses followed by elastic whole-body recovery",
+    "communication": {
+        "levels": [
+            0,
+            100,
+            50,
+            100,
+            100,
+            0
+        ]
+    }
+}

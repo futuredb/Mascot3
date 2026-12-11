@@ -52,8 +52,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 268
-        versionName = "0.1.267-animation-cards"
+        versionCode = 280
+        versionName = "0.1.280"
         val serverUrl = providers.gradleProperty("MASCOT3_SERVER_URL").orElse("http://127.0.0.1:8788")
         val clientToken = providers.gradleProperty("MASCOT3_CLIENT_TOKEN").orElse("")
         buildConfigField("String", "API_BASE_URL", quotedBuildConfig(serverUrl.get()))
@@ -61,6 +61,9 @@ android {
         buildConfigField("String", "OPENROUTER_API_KEY", quotedBuildConfig(embeddedOpenRouterKey))
         buildConfigField("String", "FAL_H3_API_KEY", quotedBuildConfig(embeddedFalH3Key))
         buildConfigField("String", "REACTOR_API_KEY", quotedBuildConfig(embeddedReactorKey))
+        buildConfigField("boolean", "USE_KANDINSKY", "false")
+        buildConfigField("boolean", "USE_CLASSIC_HUMAN_PROMPTS", "false")
+        buildConfigField("String", "KANDINSKY_API_TOKEN", quotedBuildConfig(""))
         buildConfigField("boolean", "USE_X2", "false")
         buildConfigField("boolean", "USE_OMNI", "false")
     }
@@ -95,6 +98,22 @@ android {
             resValue("string", "app_name", "Маскот · X2")
             buildConfigField("boolean", "USE_X2", "true")
         }
+        create("kandinsky") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".kandinsky"
+            versionNameSuffix = "-kandinsky-direct-r4"
+            matchingFallbacks += "debug"
+            resValue("string", "app_name", "Маскот · Kandinsky")
+            buildConfigField("boolean", "USE_KANDINSKY", "true")
+            buildConfigField("String", "KANDINSKY_API_TOKEN", quotedBuildConfig(localEnvironment["KANDINSKY_API_TOKEN"].orEmpty()))
+        }
+        create("kandinskyClassic") {
+            initWith(getByName("kandinsky"))
+            applicationIdSuffix = ".kandinsky.classic"
+            versionNameSuffix = "-kandinsky-classic"
+            resValue("string", "app_name", "Маскот · Kandinsky Classic")
+            buildConfigField("boolean", "USE_CLASSIC_HUMAN_PROMPTS", "true")
+        }
         create("flowdemo") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".flowdemo"
@@ -123,6 +142,10 @@ android {
             // replace it with the separate production-distribution certificate.
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    sourceSets.getByName("kandinskyClassic") {
+        res.srcDir("src/kandinsky/res")
     }
 
     sourceSets.getByName("updateCompatible") {

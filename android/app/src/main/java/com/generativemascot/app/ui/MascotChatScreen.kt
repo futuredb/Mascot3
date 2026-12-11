@@ -3,11 +3,11 @@ package com.generativemascot.app.ui
 import android.Manifest
 import com.generativemascot.app.data.CommunicationTrait
 import com.generativemascot.app.data.chatEmotionPrompts
+import com.generativemascot.app.data.chatReactionBase
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.content.Context
-import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
@@ -344,11 +343,6 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
             }
         }
     }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { spoken ->
-            draft = listOf(draft.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ").take(1500)
-        }
-    }
     var busy by remember(mascotId) { mutableStateOf(false) }
     var status by remember(mascotId) { mutableStateOf("") }
     var pendingReply by remember(mascotId) { mutableStateOf(false) }
@@ -425,29 +419,37 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
     }
     val defaultChatAnimationAction = if ("chat_idle" in availableChatActions) "chat_idle"
         else defaultHomeVideoAction(animationVideoUrls.keys)
-    val savedEmotions = availableChatActions.intersect(
+    val availableReactionTypes = remember(availableChatActions) {
+        availableChatActions.map(::chatReactionBase).toSet()
+    }
+    val reactionRotation = remember(mascotId) { ChatReactionRotation() }
+    val savedEmotions = availableReactionTypes.intersect(
         chatEmotionPrompts.keys + chatMoodReactionActions + setOf("curious", "greeting", "dancing"),
     )
-    val hasThinkingClip = "thinking" in availableChatActions
-    val usePreparedChatAnimations = "idle" in animationVideoUrls && (
-        "typing_reaction" in availableChatActions ||
-            availableChatActions.any(chatEmotionPrompts::containsKey) ||
+    val hasThinkingClip = "thinking" in availableReactionTypes
+    val usePreparedChatAnimations = "idle" in availableReactionTypes && (
+        "typing_reaction" in availableReactionTypes ||
+            availableReactionTypes.any(chatEmotionPrompts::containsKey) ||
             (HeroLocalStore.current?.characterChoice(mascotId) != null && (hasThinkingClip || savedEmotions.isNotEmpty()))
         )
-    val availableEmotions = if (usePreparedChatAnimations) savedEmotions else availableChatActions.intersect(chatMoodReactionActions)
+    val availableEmotions = savedEmotions
     var preparedEmotion by remember(mascotId) { mutableStateOf<String?>(null) }
     var preparedReactionRequestedAt by remember(mascotId) { mutableStateOf<Long?>(null) }
     var preparedReactionVisible by remember(mascotId) { mutableStateOf(false) }
-    var typingReactionRequested by remember(mascotId) { mutableStateOf(false) }
+    var typingReactionAction by remember(mascotId) { mutableStateOf<String?>(null) }
+    val typingReactionRequested = typingReactionAction != null
+    var thinkingReactionAction by remember(mascotId) { mutableStateOf<String?>(null) }
+    var idleReactionAction by remember(mascotId) { mutableStateOf<String?>(null) }
     var typingGlitchTarget by remember(mascotId) { mutableStateOf(false) }
-    val typingReactionAction = listOf("typing_reaction", "thinking", "listening", "watching")
-        .firstOrNull { it in availableChatActions && it != defaultChatAnimationAction }
+    val typingReactionType = listOf("typing_reaction", "thinking", "listening", "watching")
+        .firstOrNull { it in availableReactionTypes && it != defaultChatAnimationAction }
     var typingActionSerial by remember(mascotId) { mutableIntStateOf(0) }
     var typingGlitchPlayed by remember(mascotId) { mutableStateOf(false) }
-    LaunchedEffect(busy, streamingTarget.isNotEmpty(), usePreparedChatAnimations, hasThinkingClip) {
+    LaunchedEffect(busy, streamingTarget.isNotEmpty(), usePreparedChatAnimations, hasThinkingClip, availableChatActions) {
         if (busy && streamingTarget.isEmpty() && usePreparedChatAnimations && hasThinkingClip) {
             delay(1_100)
             if (preparedReactionRequestedAt == null && preparedEmotion == null) {
+                thinkingReactionAction = reactionRotation.next("thinking", availableChatActions)
                 preparedReactionRequestedAt = android.os.SystemClock.elapsedRealtime()
             }
         }
@@ -455,8 +457,8 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
     val chatAnimationAction = when {
         typingReactionRequested -> typingReactionAction
         preparedEmotion != null -> preparedEmotion
-        usePreparedChatAnimations && preparedReactionRequestedAt != null -> "thinking"
-        usePreparedChatAnimations -> "idle"
+        usePreparedChatAnimations && preparedReactionRequestedAt != null -> thinkingReactionAction
+        usePreparedChatAnimations -> idleReactionAction ?: "idle"
         (busy && streamingTarget.isNotEmpty()) || speakingUntil > 0L ->
             listOf("speaking", "watching", "idle").firstOrNull { it in availableChatActions }
         busy && showWaitingAnimation -> listOf("thinking", waitingAnimation, "watching", "idle")
@@ -494,41 +496,6 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
         value = chatFaceFraming(mascotId)
         value = withContext(Dispatchers.IO) {
             estimateChatFaceFraming(referenceFile, neutralFrameUrl, chatVideoUrls["idle"] ?: animationVideoUrl, value)
-        }
-    }
-    var persistentMood by remember(mascotId, moodPreferences) {
-        mutableStateOf(moodPreferences.readPersistentChatMood(mascotId, System.currentTimeMillis()))
-    }
-    var lastVisibleEmotion by remember(mascotId) { mutableStateOf<String?>(null) }
-    DisposableEffect(mascotId, moodPreferences) {
-        fun refreshMood() {
-            persistentMood = moodPreferences.readPersistentChatMood(mascotId, System.currentTimeMillis())
-        }
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key == mascotId || key == "$mascotId.expires" || key == "$mascotId.home.at") refreshMood()
-        }
-        moodPreferences.registerOnSharedPreferenceChangeListener(listener)
-        refreshMood()
-        onDispose { moodPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-    LaunchedEffect(persistentMood, foreground) {
-        val mood = persistentMood ?: return@LaunchedEffect
-        if (!foreground) return@LaunchedEffect
-        delay((mood.expires - System.currentTimeMillis()).coerceAtLeast(1L))
-        persistentMood = moodPreferences.readPersistentChatMood(mascotId, System.currentTimeMillis())
-    }
-    val canPlayMood = active && portraitVisible && foreground && !choosingInteraction &&
-        !showProfile && !showInteractionScreen && !busy && !mountHelios && draft.isBlank() &&
-        pendingImage == null && !userTyping && !typingReactionRequested && preparedReactionRequestedAt == null &&
-        preparedEmotion == null
-    LaunchedEffect(persistentMood, availableEmotions, canPlayMood, lastVisibleEmotion) {
-        if (!canPlayMood) return@LaunchedEffect
-        val mood = persistentMood ?: return@LaunchedEffect
-        val actions = mood.compatibleActions(availableEmotions)
-        if (actions.isEmpty()) return@LaunchedEffect
-        delay(if (lastVisibleEmotion == null) 900L else 3_500L)
-        if (System.currentTimeMillis() < mood.expires) {
-            preparedEmotion = actions[(actions.indexOf(lastVisibleEmotion) + 1) % actions.size]
         }
     }
     LaunchedEffect(helios, drawHelios) {
@@ -676,18 +643,19 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
                                 localFrameVisible = true
                             },
                             onPlaybackError = if (usePreparedChatAnimations) ({ localVideoStartupFailed = true }) else null,
-                            playOnceActions = availableEmotions + setOfNotNull(typingReactionAction, "thinking".takeIf { usePreparedChatAnimations }),
+                            playOnceActions = availableChatActions.filter { chatReactionBase(it) in availableEmotions }.toSet() +
+                                setOfNotNull(typingReactionAction, thinkingReactionAction),
                             onOneShotFinished = { action ->
                                 if (action == preparedEmotion) preparedEmotion = null
-                                if (action == typingReactionAction && preparedReactionRequestedAt == null) typingReactionRequested = false
-                                if (usePreparedChatAnimations && action == "thinking") {
+                                if (action == typingReactionAction) typingReactionAction = null
+                                if (action == thinkingReactionAction) {
+                                    thinkingReactionAction = null
                                     preparedReactionRequestedAt = null
                                     preparedReactionVisible = false
                                 }
                             },
                             onAnimationVisible = { action ->
-                                if (action in availableEmotions) lastVisibleEmotion = action
-                                if (usePreparedChatAnimations && action == "thinking" && !preparedReactionVisible) {
+                                if (action == thinkingReactionAction && !preparedReactionVisible) {
                                     preparedReactionRequestedAt?.let { requestedAt ->
                                         val elapsed = android.os.SystemClock.elapsedRealtime() - requestedAt
                                         android.util.Log.i("MascotPlayback", "Prepared chat reaction visible after ${elapsed}ms")
@@ -697,7 +665,7 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
                             },
                             useNeutralTransitions = false,
                             showNeutralOnStartup = useNeutralEntry,
-                            preloadIdleReaction = typingReactionAction,
+                            preloadIdleReaction = typingReactionAction ?: typingReactionType?.takeIf(availableChatActions::contains),
                             interruptOneShotForAction = typingReactionAction.takeIf { typingReactionRequested },
                             onTypingCutReady = {
                                 if (showPortraitGlitch && typingReactionRequested && !typingGlitchPlayed) {
@@ -873,11 +841,11 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
                 if (next.isNotBlank() && !userTyping &&
                     preparedReactionRequestedAt == null) {
                     typingGlitchPlayed = false
-                    if (typingReactionAction == null || !showLocalVideo) {
+                    if (typingReactionType == null || !showLocalVideo) {
                         if (showPortraitGlitch) typingGlitchTarget = !typingGlitchTarget
                     } else {
                         preparedEmotion = null
-                        typingReactionRequested = true
+                        typingReactionAction = reactionRotation.next(typingReactionType, availableChatActions)
                         typingActionSerial += 1
                     }
                 }
@@ -887,11 +855,7 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
             }
         }, busy = busy || restartingPortrait || loadingImage, hasImage = pendingImage != null,
             onAttachment = { imagePicker.launch("image/*") },
-            onVoice = {
-                try {
-                    speech.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
-                } catch (_: Exception) { Toast.makeText(context, "Голосовой ввод недоступен", Toast.LENGTH_SHORT).show() }
-            }, onSend = send@{
+            onSend = send@{
                 val text = draft.trim()
                 val selectedImage = pendingImage
                 if (choosingInteraction || busy || restartingPortrait || loadingImage || (text.isEmpty() && selectedImage == null)) return@send
@@ -903,7 +867,7 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
                 heliosRequestActive = false
                 heliosRequestSerial++
                 userTyping = false
-                typingReactionRequested = false
+                typingReactionAction = null
                 followLatest = true
                 listState.requestScrollToItem(0)
                 draft = ""; pendingImage = null; messages.add(ChatMessage(true, text, selectedImage)); historyStore.write(mascotId, messages)
@@ -913,6 +877,7 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
                 streamingTarget = ""; streamingVisible = ""
                 pendingReply = true
                 if (usePreparedChatAnimations && hasThinkingClip && availableEmotions.isEmpty() && preparedReactionRequestedAt == null) {
+                    thinkingReactionAction = reactionRotation.next("thinking", availableChatActions)
                     preparedReactionRequestedAt = android.os.SystemClock.elapsedRealtime()
                 }
                 busy = true; restartingPortrait = false; status = "Думает"
@@ -939,8 +904,12 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
                             val customAnimation = result.optBoolean("custom_animation")
                             val reaction = result.optString("local_reaction").takeIf { it in availableEmotions }
                                 ?: savedMessageReaction(text, selectedImage != null, availableEmotions).takeUnless { customAnimation }
-                            if (reaction != null) preparedEmotion = reaction
-                            if (!preparedReactionVisible) preparedReactionRequestedAt = null
+                            if (reaction != null) preparedEmotion = reactionRotation.next(reaction, availableChatActions)
+                            idleReactionAction = reactionRotation.next("idle", availableChatActions)
+                            if (!preparedReactionVisible) {
+                                preparedReactionRequestedAt = null
+                                thinkingReactionAction = null
+                            }
                             val reply = result.getString("reply")
                             if (!usePreparedChatAnimations && streamEnabled && customAnimation) launch {
                                 try {
@@ -1027,7 +996,10 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
                     finally {
                         busy = false
                         pendingReply = false
-                        if (!preparedReactionVisible) preparedReactionRequestedAt = null
+                        if (!preparedReactionVisible) {
+                            preparedReactionRequestedAt = null
+                            thinkingReactionAction = null
+                        }
                         streamingVisible = ""; streamingTarget = ""
                         if (status == "Думает") status = ""
                     }
@@ -1197,7 +1169,7 @@ internal fun ChatCapability(icon: Int, title: String, description: String, enabl
 
 @Composable
 private fun MascotChatComposer(value: String, onValueChange: (String) -> Unit, busy: Boolean, hasImage: Boolean,
-    onAttachment: () -> Unit, onVoice: () -> Unit, onSend: () -> Unit) {
+    onAttachment: () -> Unit, onSend: () -> Unit) {
     val canSend = !busy && (value.isNotBlank() || hasImage)
     var focused by remember { mutableStateOf(false) }
     val expanded = focused || value.isNotBlank() || hasImage
@@ -1207,10 +1179,11 @@ private fun MascotChatComposer(value: String, onValueChange: (String) -> Unit, b
             Icon(painterResource(R.drawable.ic_chat_plus_figma), "Прикрепить изображение", tint = FigmaInk, modifier = Modifier.size(24.dp))
         }
     }
-    val voiceButton: @Composable (Boolean) -> Unit = { dark ->
-        IconButton(onClick = onVoice, enabled = !busy, modifier = Modifier.size(36.dp).clip(CircleShape)
-            .background(if (dark) FigmaInk else Color.Transparent)) {
-            Icon(painterResource(R.drawable.ic_chat_mic_figma), "Голосовой ввод", tint = if (dark) Color.White else FigmaInk, modifier = Modifier.size(24.dp))
+    val sendButton: @Composable () -> Unit = {
+        IconButton(onClick = onSend, enabled = canSend, modifier = Modifier.size(36.dp).clip(CircleShape)
+            .background(if (canSend) Color(0xFF120F21) else FigmaInk.copy(alpha = .15f))) {
+            Icon(painterResource(R.drawable.ic_chat_send_figma), "Отправить сообщение",
+                tint = Color.Unspecified, modifier = Modifier.size(24.dp))
         }
     }
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
@@ -1238,17 +1211,12 @@ private fun MascotChatComposer(value: String, onValueChange: (String) -> Unit, b
             if (expanded) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 addButton()
                 Spacer(Modifier.weight(1f))
-                voiceButton(false)
-                Spacer(Modifier.width(6.dp))
-                IconButton(onClick = onSend, enabled = canSend, modifier = Modifier.size(36.dp).clip(CircleShape)
-                    .background(if (canSend) Color(0xFF120F21) else FigmaInk.copy(alpha = .15f))) {
-                    Icon(painterResource(R.drawable.ic_chat_send_figma), "Отправить сообщение", tint = Color.Unspecified, modifier = Modifier.size(24.dp))
-                }
+                sendButton()
             }
         }
         if (!expanded) {
             Box(Modifier.align(Alignment.CenterStart)) { addButton() }
-            Box(Modifier.align(Alignment.CenterEnd)) { voiceButton(true) }
+            Box(Modifier.align(Alignment.CenterEnd)) { sendButton() }
         }
     }
     }

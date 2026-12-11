@@ -1,5 +1,6 @@
 package com.generativemascot.app.ui
 
+import com.generativemascot.app.data.useProviderRelay
 import com.generativemascot.app.BuildConfig
 import com.generativemascot.app.data.CharacterAppearance
 import com.generativemascot.app.data.CharacterCommunication
@@ -31,7 +32,7 @@ internal class DirectMascotChat(private val heroName: String, private val tone: 
     private val moodKey: String = heroName,
     private val communication: () -> CharacterCommunication? = { null },
 ) {
-    private val client = requestClient ?: OkHttpClient.Builder()
+    private val client = requestClient ?: OkHttpClient.Builder().useProviderRelay()
         .callTimeout(40, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false)
         .dns(ProviderDnsFallback { it == "openrouter.ai" })

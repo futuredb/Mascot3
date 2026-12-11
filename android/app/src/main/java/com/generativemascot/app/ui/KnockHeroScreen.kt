@@ -127,7 +127,8 @@ private val greetingLoadingLines = listOf(
 internal fun mainScreenActionPool(availableActions: Set<String>): List<String> {
     val normalized = availableActions.map(HeroLocalStore::normalizeVideoAction).toSet()
     return HeroLocalStore.LIBRARY_VIDEO_ACTIONS.filter { action ->
-        action !in setOf("idle", "sleeping", "welcome", "typing_reaction", "bored", "sleepy") && action in normalized
+        action !in com.generativemascot.app.data.chatReactionVariantActions &&
+            action !in setOf("idle", "sleeping", "welcome", "typing_reaction", "bored", "sleepy") && action in normalized
     }
 }
 
@@ -348,7 +349,7 @@ fun KnockHeroScreen(
     }
     val homeReactionActions = remember(animationVideoUrls.keys, stateKey) {
         if ("idle" in animationVideoUrls) {
-            com.generativemascot.app.data.chatReactionActions
+            com.generativemascot.app.data.baseChatReactionActions
                 .filterNot { it == "idle" || it == "typing_reaction" || it == stateKey }.toSet()
         } else emptySet()
     }

@@ -1,5 +1,8 @@
 package com.generativemascot.app.data
 
+import android.content.Context
+import android.os.SystemClock
+import android.util.AtomicFile
 import android.util.Base64
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -32,15 +35,17 @@ import org.json.JSONObject
  * bundled team configuration); it is never persisted in WorkManager data.
  */
 class OnDeviceMascotGenerator(
+    context: Context,
     private val store: HeroLocalStore,
     rawApiKey: String,
     rawFalKey: String? = BuildConfig.FAL_H3_API_KEY,
 ) {
-    private val apiKey = normalizeOpenRouterApiKey(rawApiKey)
+    private val apiKey = if (BuildConfig.USE_KANDINSKY && rawApiKey.isBlank()) ""
+        else normalizeOpenRouterApiKey(rawApiKey)
     private val generationLock = Mutex()
     @Volatile private var modelReady = false
     @Volatile private var videoModelReady = false
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().useProviderRelay()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.MINUTES)
         .writeTimeout(90, TimeUnit.SECONDS)
@@ -51,11 +56,20 @@ class OnDeviceMascotGenerator(
         .readTimeout(8, TimeUnit.MINUTES)
         .callTimeout(8, TimeUnit.MINUTES)
         .build()
+    private val kandinsky = if (BuildConfig.USE_KANDINSKY) {
+        KandinskyGenerator(context, client.newBuilder()
+            .followRedirects(false).followSslRedirects(false)
+            .readTimeout(45, TimeUnit.SECONDS).callTimeout(75, TimeUnit.SECONDS).build())
+    } else null
     private val falVideo = rawFalKey?.takeIf { it.isNotBlank() }
         ?.let { FalVideoProvider(client, it) }
 
-    suspend fun generateBase(mascotId: String): MascotDto = generationLock.withLock {
-        ensureImageModelAvailable()
+    suspend fun generateBase(
+        mascotId: String,
+        existingImageJob: String? = null,
+        saveImageJob: (String) -> Unit = {},
+    ): MascotDto = generationLock.withLock {
+        if (kandinsky == null) ensureImageModelAvailable()
         val choice = store.characterChoice(mascotId)
         val savedCharacter = store.creativeContract(mascotId)
         val creativeSeed = savedCharacter?.seed
@@ -63,6 +77,19 @@ class OnDeviceMascotGenerator(
         val characterContract = savedCharacter ?: mobileCharacterContract(creativeSeed, choice)
         store.saveCreativeContract(mascotId, characterContract.toPersistedJson())
         store.prepareNameWriter(mascotId)
+        if (kandinsky != null) {
+            val task = existingImageJob ?: kandinsky.submitImage(
+                buildCanonicalCharacterPrompt(creativeSeed, choice, characterContract),
+                choice?.referencePath?.let({ java.io.File(it) }),
+            ).also(saveImageJob)
+            val file = store.saveGeneratedBase(mascotId, kandinsky.await(task, "image/png"))
+            return@withLock MascotDto(
+                id = mascotId,
+                status = "READY",
+                promptVersion = "kandinsky-6.5-character-contract",
+                previewUrl = file.toURI().toString(),
+            )
+        }
         val requestId = UUID.randomUUID().toString()
         val bodyJson = JSONObject()
             .put("model", IMAGE_MODEL)
@@ -95,12 +122,13 @@ class OnDeviceMascotGenerator(
         MascotDto(
             id = mascotId,
             status = "READY",
-            promptVersion = "openrouter-gpt-image-2-character-contract-v8-relightable",
+            promptVersion = "openrouter-gpt-image-2-character-contract-v9-relightable",
             previewUrl = file.toURI().toString(),
         )
     }
 
     suspend fun ensureHeroName(mascotId: String) = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext
         // Opt-in marker is created only for new images: do not rename legacy/imported heroes.
         val directory = store.nameWriterDirectory(mascotId) ?: return@withContext
         val contract = store.creativeContract(mascotId) ?: return@withContext
@@ -159,7 +187,7 @@ class OnDeviceMascotGenerator(
         // This immutable, persisted set is the paid limit. Never replace already
         // completed entries with more missing actions when a worker restarts.
         val batchActions = validateAnimationBatch(actions)
-        if (falVideo == null) ensureVideoModelAvailable()
+        if (kandinsky == null && falVideo == null) ensureVideoModelAvailable()
         val base = store.baseFile(mascotId) ?: error("Сначала нужно создать основного героя")
         val savedCharacter = store.creativeContract(mascotId)
         val creativeSeed = savedCharacter?.seed ?: mascotId.hashCode()
@@ -191,12 +219,13 @@ class OnDeviceMascotGenerator(
                 store.actionVideoFile(mascotId, it) != null
             }
             onProgress(completedActions, batchActions.size)
+            val batchDeadline = SystemClock.elapsedRealtime() + 4 * 60_000L
             for (action in batchActions) {
                 if (store.actionVideoFile(mascotId, action) != null) continue
+                if (kandinsky != null && SystemClock.elapsedRealtime() >= batchDeadline) throw KandinskyTaskPending()
                 // A job submitted by an older build retains its original QA
                 // policy and prompt record when Android resumes it.
                 val existingJobId = store.openRouterVideoJobId(mascotId, action)
-                val direction = animationContract(action, creativeSeed, character = character)
                 val actionReference = if (action == "sleep_loop") {
                     createSleepLoopReference(mascotId).let { anchor ->
                         VideoReference(anchor, detectReferenceMatte(anchor), temporary = false)
@@ -204,9 +233,12 @@ class OnDeviceMascotGenerator(
                 } else {
                     reference
                 }
-                val durationSeconds = videoDurationSeconds(action)
+                val durationSeconds = if (kandinsky != null &&
+                    (existingJobId == null || existingJobId.startsWith(KandinskyGenerator.JOB_PREFIX))
+                ) KandinskyGenerator.videoDuration(action, existingJobId) else videoDurationSeconds(action)
+                val direction = animationContract(action, creativeSeed, durationSeconds, character)
                 val matteHex = colorHex(actionReference.matteColor)
-                val prompt = if (falVideo != null && existingJobId == null && action == "greeting") {
+                val prompt = if (kandinsky == null && falVideo != null && existingJobId == null && action == "greeting") {
                     buildFalGreetingPrompt(matteHex, listOf(character.behavior.motivation, character.behavior.worldview,
                         character.communication?.generationInstructions().orEmpty()).joinToString(" "))
                 } else buildCharacterAnimationPrompt(
@@ -241,7 +273,12 @@ class OnDeviceMascotGenerator(
                     // resumes this paid job instead of submitting another one.
                     store.saveOpenRouterVideoJobId(mascotId, action, it)
                 }
-                val completed = fetchSelectedVideo(jobId, action)
+                val savedDownload = if (jobId.startsWith(KandinskyGenerator.JOB_PREFIX)) {
+                    AtomicFile(java.io.File(base.parentFile, "videos/.$action.kandinsky-download"))
+                } else null
+                val completed = if (savedDownload?.baseFile?.isFile == true) {
+                    withContext(Dispatchers.IO) { CompletedVideo(savedDownload.readFully(), null) }
+                } else fetchSelectedVideo(jobId, action, savedDownload)
                 val cost = completed.cost
                 val video = completed.bytes
                 val inspectionFile = withContext(Dispatchers.IO) {
@@ -267,6 +304,7 @@ class OnDeviceMascotGenerator(
                 if (!qa.hardPass) {
                     store.quarantineActionVideo(mascotId, action, jobId, video, cost)
                     store.clearOpenRouterVideoJobId(mascotId, action)
+                    savedDownload?.delete()
                     throw IOException(
                         "Анимация $action создана, но не прошла проверку: " +
                             qa.blockingIssues.joinToString("; ") +
@@ -275,6 +313,7 @@ class OnDeviceMascotGenerator(
                 }
                 store.saveActionVideo(mascotId, action, playableVideo, cost)
                 store.clearOpenRouterVideoJobId(mascotId, action)
+                savedDownload?.delete()
                 completedActions += 1
                 onProgress(completedActions, batchActions.size)
             }
@@ -285,7 +324,8 @@ class OnDeviceMascotGenerator(
         MascotDto(
             id = mascotId,
             status = "READY",
-            promptVersion = if (falVideo != null) "pet-generation-v2.7-fal-h3-max-turbo-loop-v1"
+            promptVersion = if (kandinsky != null) "kandinsky-6.5-video-character-contract"
+                else if (falVideo != null) "pet-generation-v2.7-fal-h3-max-turbo-loop-v1"
                 else "pet-generation-v2.6-seedance-2.0-mini-loop-v1",
             previewUrl = base.toURI().toString(),
             previewAnimationUrl = store.actionVideoFile(mascotId, "idle")?.toURI()?.toString(),
@@ -295,11 +335,16 @@ class OnDeviceMascotGenerator(
     private data class CompletedVideo(val bytes: ByteArray, val cost: Double?)
 
     private suspend fun submitSelectedVideo(action: String, reference: java.io.File, prompt: String, duration: Int): String {
+        if (kandinsky != null) return kandinsky.submitVideo(reference, prompt, duration)
         val provider = falVideo ?: return createVideoJob(action, reference, prompt)
         return provider.submit(reference, prompt, duration)
     }
 
-    private suspend fun fetchSelectedVideo(jobId: String, action: String): CompletedVideo {
+    private suspend fun fetchSelectedVideo(jobId: String, action: String, savedDownload: AtomicFile?): CompletedVideo {
+        if (jobId.startsWith(KandinskyGenerator.JOB_PREFIX)) {
+            val provider = requireNotNull(kandinsky) { "Эта задача создана в сборке Kandinsky" }
+            return CompletedVideo(provider.await(jobId, "video/mp4", savedDownload), null)
+        }
         if (jobId.startsWith(FAL_JOB_PREFIX)) {
             val provider = falVideo ?: throw IOException("Ключ fal недоступен для сохранённой задачи")
             provider.poll(jobId, action)
@@ -675,7 +720,7 @@ internal fun buildSoraPerformancePrompt(): String = """
     Avoid: morphing, identity drift, flicker, jitter, duplicated or detached limbs, cropped body, extra characters, props, text, logo, watermark, motion blur and scene changes.
 """.trimIndent()
 
-internal fun videoDurationSeconds(action: String): Int = when (HeroLocalStore.normalizeVideoAction(action)) {
+internal fun videoDurationSeconds(action: String): Int = when (chatReactionBase(HeroLocalStore.normalizeVideoAction(action))) {
     "joyful", "angry", "stretching", "signature_move", "dancing" -> 8
     else -> 6
 }
