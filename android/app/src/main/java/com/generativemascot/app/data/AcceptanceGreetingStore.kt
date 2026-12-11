@@ -48,6 +48,13 @@ internal class AcceptanceGreetingStore(context: Context) {
         return previous.copy(workId = UUID.randomUUID()).also(::save)
     }
 
+    /** Worker completion touches only its own record; another hero may already be selected. */
+    fun markRendered(id: String) {
+        val key = "request:$id"
+        val json = JSONObject(requireNotNull(preferences.getString(key, null)))
+        check(preferences.edit().putString(key, json.put("completed", true).toString()).commit())
+    }
+
     @Synchronized fun complete(id: String) {
         val previous = requireNotNull(request(id))
         save(previous.copy(completed = true))

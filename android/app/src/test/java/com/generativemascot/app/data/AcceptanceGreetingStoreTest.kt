@@ -68,6 +68,15 @@ class AcceptanceGreetingStoreTest {
         assertEquals(setOf("rejected"), store().unacceptedIds())
     }
 
+    @Test fun firstGreetingCanFinishWhileSecondHeroIsBeingAccepted() {
+        val first = store().begin("first", GenerationRoute.OPENROUTER_DIRECT)
+        store().defer("first")
+        val second = store().begin("second", GenerationRoute.OPENROUTER_DIRECT)
+        store().markRendered("first")
+        assertEquals(first.copy(completed = true), store().request("first"))
+        assertEquals(second, store().pending())
+    }
+
     @Test fun followingBatchNeverRegeneratesAcceptedGreeting() {
         assertEquals(listOf("greeting"), validateAnimationBatch(listOf("greeting")))
         val next = planAnimationBatch(setOf("greeting"), emptySet(), 4)

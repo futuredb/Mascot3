@@ -1106,7 +1106,7 @@ fun KnockHeroScreen(
                     items = entries, selectedId = pickerSelectedId, onSelected = { pickerSelectedId = it },
                     state = heroStrip, enabled = heroPickerExpanded && !editingHeroName,
                     modifier = Modifier.fillMaxSize().testTag("hero-picker-carousel"),
-                    onExtraClick = { if (navigationReady && !heroLoading) onNewHero() },
+                    onExtraClick = { if (navigationReady) onNewHero() },
                 ) { item, selected, itemModifier ->
                     if (!item.selectable) {
                         Box(itemModifier.clip(CircleShape)
@@ -1131,7 +1131,7 @@ fun KnockHeroScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = screenHeight * .066f),
                 enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
                 Box(Modifier.size(50.dp).clip(CircleShape).background(Color(0xff222222))
-                    .mascotClickable(enabled = navigationReady && !heroLoading, onClickLabel = "Выбрать героя") {
+                    .mascotClickable(enabled = navigationReady, onClickLabel = "Выбрать героя") {
                         pickerSelectedId?.takeIf { it != mascotId }?.let(onSelectHero)
                         heroPickerExpanded = false
                     }, contentAlignment = Alignment.Center) { HomeFigmaIcon("hero-confirm", null, size = 18.dp) }

@@ -26,8 +26,6 @@ class AcceptanceGreetingWorker(context: Context, params: WorkerParameters) : Cor
                 app.heroStore.sync(app.api, id)
             }
             check(app.heroStore.baseFile(id) != null) { "Не найдена сохранённая картинка героя" }
-            app.session.saveAcceptedMascot(id)
-            workflow.clearDraft(id)
             if (app.heroStore.actionVideoFile(id, "greeting") == null) {
                 check(!request.completed) { "Приветствие уже создавалось; автоматический повтор отключён" }
                 if (request.route == GenerationRoute.OPENROUTER_DIRECT) {
@@ -47,6 +45,7 @@ class AcceptanceGreetingWorker(context: Context, params: WorkerParameters) : Cor
                     }
                 }
             }
+            workflow.markRendered(id)
             return Result.success(workDataOf(KEY_ID to id))
         } catch (cancelled: CancellationException) {
             throw cancelled

@@ -256,7 +256,7 @@ class MainActivity : ComponentActivity() {
                             onDeleteHero = { requestDeleteHero(mascot?.id) },
                             onRenameHero = vm::renameHero,
                             onNewHero = {
-                                if (state.greetingPending) Toast.makeText(this@MainActivity, "Дождитесь завершения приветствия", Toast.LENGTH_SHORT).show()
+                                if (state.greetingPending && !state.greetingCanRunInBackground) Toast.makeText(this@MainActivity, "Дождитесь завершения приветствия", Toast.LENGTH_SHORT).show()
                                 else if (state.backgroundCreation) Toast.makeText(this@MainActivity, "Сначала откройте нового персонажа", Toast.LENGTH_SHORT).show()
                                 else showCharacterType = true
                             },
@@ -305,7 +305,7 @@ class MainActivity : ComponentActivity() {
                         if (characterStripState != null && mascot != null) {
                             val store = (application as MascotApp).heroStore
                             val openNewHero = {
-                                if (state.greetingPending || state.backgroundCreation) {
+                                if ((state.greetingPending && !state.greetingCanRunInBackground) || state.backgroundCreation) {
                                     Toast.makeText(this@MainActivity, vm.heroCreationFailureMessage(), Toast.LENGTH_SHORT).show()
                                 } else {
                                     showCharacterSettings = false
@@ -341,13 +341,13 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         if (showCharacterType) Box(Modifier.fillMaxSize().zIndex(2f)) {
-                            CharacterCreationFlow(onClose = { if (!vm.state.value.creating) showCharacterType = false }, onFinish = { choice ->
+                            CharacterCreationFlow(onClose = { if (!vm.state.value.creating || vm.state.value.greetingPending) showCharacterType = false }, onFinish = { choice ->
                                 vm.startHeroCreation(choice).also { started ->
                                     // Keep the selector covering the outgoing home until
                                     // its crossfade has completed; never reveal home in between.
                                     if (started) transitionScope.launch { delay(250); showCharacterType = false }
                                 }
-                            }, creationInProgress = liveState.creating, onCreationFailure = vm::heroCreationFailureMessage)
+                            }, creationInProgress = liveState.creating && !liveState.greetingPending, onCreationFailure = vm::heroCreationFailureMessage)
                         }
                         }
                         }

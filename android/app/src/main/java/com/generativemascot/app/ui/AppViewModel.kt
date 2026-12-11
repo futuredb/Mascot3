@@ -87,6 +87,7 @@ data class AppUiState(
     val pendingCreationError: String? = null,
     val generationLabel: String? = null,
     val greetingPending: Boolean = false,
+    val greetingCanRunInBackground: Boolean = false,
     val greetingCanResume: Boolean = true,
     val error: String? = null,
     val serverMessage: String? = null,
@@ -429,10 +430,20 @@ class AppViewModel(
 
     /** Confirming a type and character explicitly starts one new creation. */
     fun startHeroCreation(choice: com.generativemascot.app.data.CharacterCreationChoice? = null): Boolean {
-        if (_state.value.creating || _state.value.busy || _state.value.greetingPending || _state.value.backgroundCreation) return false
+        val current = _state.value
+        if (current.backgroundCreation || ((current.creating || current.busy || current.greetingPending) &&
+                !(current.greetingPending && current.greetingCanRunInBackground))) return false
         if (choice != null && !directMode()) {
             if (!openRouterSettings.enableBundledRouteForCharacterCreation()) return false
             _state.update { it.copy(generationRoute = GenerationRoute.OPENROUTER_DIRECT, openRouterKeyPresent = true) }
+        }
+        if (current.greetingPending) {
+            val id = current.mascot?.id ?: return false
+            greetingObserver?.cancel()
+            acceptanceWorkflow.defer(id)
+            _state.update { it.copy(greetingPending = false, greetingCanRunInBackground = false,
+                busy = false, creating = false, generationLabel = null, animationBatchActions = emptyList(),
+                animationBatchId = null) }
         }
         creationChoice = choice
         creationPrevious = _state.value.mascot
@@ -859,12 +870,14 @@ class AppViewModel(
             finishGreeting(mascot)
             return
         }
+        session.saveAcceptedMascot(id)
+        acceptanceWorkflow.clearDraft(id)
         val existing = withContext(Dispatchers.IO) { workManager.getWorkInfoById(request.workId).get() }
         if (existing != null && existing.state.isFinished && existing.state != WorkInfo.State.SUCCEEDED) {
             val blocked = nonResumableGreetingReason(request)
             if (blocked != null) {
                 _state.update { it.copy(creating = false, busy = false, greetingPending = true,
-                    greetingCanResume = false, error = blocked) }
+                    greetingCanResume = false, greetingCanRunInBackground = true, error = blocked) }
                 return
             }
         }
@@ -876,9 +889,12 @@ class AppViewModel(
                 .apply { if (BuildConfig.USE_KANDINSKY) setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS) }
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            workManager.enqueueUniqueWork(AcceptanceGreetingWorker.uniqueName(id), ExistingWorkPolicy.KEEP, work)
+            withContext(Dispatchers.IO) {
+                workManager.enqueueUniqueWork(AcceptanceGreetingWorker.uniqueName(id), ExistingWorkPolicy.KEEP, work).result.get()
+            }
         }
         greetingObserver?.cancel()
+        _state.update { it.copy(greetingCanRunInBackground = true) }
         greetingObserver = viewModelScope.launch {
             val info = workManager.getWorkInfoByIdFlow(request.workId).filterNotNull().first { it.state.isFinished }
             val failure = if (info.state == WorkInfo.State.SUCCEEDED) {
@@ -886,7 +902,7 @@ class AppViewModel(
             } else info.outputData.getString(AcceptanceGreetingWorker.KEY_ERROR)
                 ?: "Приветствие прервалось. Герой сохранён; можно продолжить прежнее задание."
             val blocked = if (failure != null) nonResumableGreetingReason(request) else null
-            if (failure != null) _state.update {
+            if (failure != null && _state.value.mascot?.id == id && _state.value.greetingPending) _state.update {
                 it.copy(creating = false, busy = false, greetingPending = true,
                     greetingCanResume = blocked == null, error = blocked ?: failure)
             }
