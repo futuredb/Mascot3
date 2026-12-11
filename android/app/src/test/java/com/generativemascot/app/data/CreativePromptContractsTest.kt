@@ -8,6 +8,25 @@ import org.junit.Test
 
 class CreativePromptContractsTest {
     @Test
+    fun newKandinskyPeopleVaryAgeFaceAndHairWithTheSameSelections() {
+        if (!com.generativemascot.app.BuildConfig.USE_KANDINSKY || com.generativemascot.app.BuildConfig.USE_CLASSIC_HUMAN_PROMPTS) return
+        val choice = CharacterCreationChoice("person", "neutral")
+        val created = mutableListOf<MobileCharacterContract>()
+        repeat(5) {
+            val seed = selectDiverseCreativeSeed(42, created, choice = choice)
+            val hero = mobileCharacterContract(seed, choice)
+            val portrait = requireNotNull(hero.portrait)
+            val prompt = buildCanonicalCharacterPrompt(seed, choice, hero)
+            assertTrue(listOf(portrait.age, portrait.features, portrait.hair).all { it in prompt })
+            created.add(hero)
+        }
+        assertTrue(created.map { it.portrait!!.age }.distinct().size >= 4)
+        assertTrue(created.map { it.portrait!!.features }.distinct().size >= 4)
+        assertTrue(created.map { it.portrait!!.hair }.distinct().size >= 4)
+        org.junit.Assert.assertNull(mobileCharacterContract(42, choice.copy(referencePath = "reference.jpg")).portrait)
+    }
+
+    @Test
     fun sameSeedKeepsOneCanonicalIdentityAcrossResumedJobs() {
         val first = mobileCharacterContract(481516)
         val resumed = mobileCharacterContract(481516)

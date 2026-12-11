@@ -52,6 +52,9 @@ internal data class CharacterGlitchPalette(
 )
 
 @Serializable
+internal data class HumanPortrait(val age: String, val features: String, val hair: String)
+
+@Serializable
 internal data class MobileCharacterContract(
     val contract: String = "pet-generator.mobile-character.v5",
     // Nullable keeps contracts saved by older APKs distinguishable from an
@@ -66,6 +69,7 @@ internal data class MobileCharacterContract(
     val glitchPalette: CharacterGlitchPalette = deriveCharacterGlitchPalette(palette),
     val materialAndTechnique: String,
     val faceSystem: String,
+    val portrait: HumanPortrait? = null,
     val plasticity: String,
     val communication: CharacterCommunication? = null,
 )
@@ -418,6 +422,27 @@ private val humanSilhouetteCues = listOf(
     "medium height, with a sturdy waist and a soft, rounded outline",
 )
 
+private val portraitAges = listOf(
+    "a young adult around 20", "an adult in their early thirties", "a person in their mid-forties",
+    "a mature adult around 60", "an elderly person around 75",
+)
+private val portraitFeatures = listOf(
+    "a broad square jaw, straight heavy eyebrows and a short wide nose",
+    "an elongated oval face, deep-set eyes and a long convex nose",
+    "full round cheeks, softly arched brows and a small upturned nose",
+    "high angular cheekbones, a tapered chin and a broad nose bridge",
+    "a heart-shaped face, a pronounced chin cleft and wide-set almond eyes",
+    "a rectangular face, hooded eyes and a prominent rounded nose tip",
+    "a narrow oblong face, a rounded chin and strongly curved brows",
+    "a wide face, a low broad forehead and a softly rounded jaw",
+)
+private val portraitHair = listOf(
+    "a short blunt jaw-length bob", "dense coils in a rounded halo", "a high swept-back quiff with clipped sides",
+    "a long single braid over one shoulder", "a closely shaved head", "loose shoulder-length waves with a side part",
+    "a cropped pixie cut with a diagonal fringe", "a high bun with wisps at the temples",
+    "long straight hair with a center part", "short tousled curls with a low fade",
+)
+
 private val humanCostumeCues = listOf(
     "a short sculpted jacket, wide trousers and cropped coils",
     "a long split coat, narrow boots and close-cut hair",
@@ -643,11 +668,17 @@ internal fun mobileCharacterContract(seed: Int, choice: CharacterCreationChoice?
             else -> "${selectedPalettes.first()} as the main palette, with restrained accents drawn from ${selectedPalettes.last()}"
         }
     }
+    val portrait = if (BuildConfig.USE_KANDINSKY && !classicHuman && choice.type == "person" && choice.referencePath == null) {
+        HumanPortrait(choose(seed, "portrait-age", portraitAges), choose(seed, "portrait-face", portraitFeatures),
+            choose(seed, "portrait-hair", portraitHair))
+    } else null
     val visualSignatureForChoice = if (choice.type == "person" && (classicHuman || paletteStyles != null)) {
         visualSignature.copy(
             primarySilhouetteCue = if (classicHuman) CLASSIC_HUMAN_PROPORTIONS
                 else choose(seed, "human-silhouette", humanSilhouetteCues),
-            secondaryReadableDetail = choose(seed, "human-costume", humanCostumeCues),
+            secondaryReadableDetail = choose(seed, "human-costume", humanCostumeCues).let { costume ->
+                if (portrait == null) costume else costume.substringBeforeLast(" and ")
+            },
         )
     } else visualSignature
     val customization = listOf(choice.appearancePrompt, choice.personalityPrompt) +
@@ -674,7 +705,12 @@ internal fun mobileCharacterContract(seed: Int, choice: CharacterCreationChoice?
             choice.type == "person" -> "stylized three-dimensional animated-film character, dimensional sculpted forms, detailed but natural human face, soft realistic materials and lighting; not pixel art or flat illustration"
             else -> base.materialAndTechnique
         },
-        faceSystem = if (classicHuman) CLASSIC_HUMAN_FACE else base.faceSystem,
+        portrait = portrait,
+        faceSystem = when {
+            portrait != null -> "Depict ${portrait.age}, with ${portrait.features} and ${portrait.hair}. Show age through facial proportions, skin and hairline. Honor explicit user appearance choices."
+            classicHuman -> CLASSIC_HUMAN_FACE
+            else -> base.faceSystem
+        },
         behavior = base.behavior.copy(
             motivation = personalityMotivation,
             worldview = personalityDirection,
@@ -716,6 +752,13 @@ internal fun selectDiverseCreativeSeed(
             compareBy<MobileCharacterContract> { candidate ->
                 recent.sumOf { used ->
                     var penalty = 0
+                    val portrait = candidate.portrait
+                    val other = used.portrait
+                    if (portrait != null && other != null) {
+                        if (portrait.age == other.age) penalty += 32
+                        if (portrait.features == other.features) penalty += 48
+                        if (portrait.hair == other.hair) penalty += 40
+                    }
                     if (candidate.body.archetype == used.body.archetype) penalty += 4
                     if (candidate.body.subject == used.body.subject) penalty += 13
                     if (candidate.visualSignature.primarySilhouetteCue == used.visualSignature.primarySilhouetteCue) penalty += 8
