@@ -41,7 +41,7 @@ internal fun keyedPixel(color: Int, keyColor: Int): Int {
     }
     val r=Color.red(color)/255f;val g=Color.green(color)/255f;val b=Color.blue(color)/255f
     val greenKey=Color.green(keyColor)>=90 && Color.green(keyColor)>=Color.red(keyColor)+45 && Color.green(keyColor)>=Color.blue(keyColor)+35
-    val turquoiseProtection=(1f-smooth(.55f,.70f,r/maxOf(g,.001f)))*smooth(.75f,.85f,b/maxOf(g,.001f))
+    val turquoiseProtection = smooth(.52f, .68f, b / maxOf(g, .001f)) * smooth(.003f, .045f, b - r)
     val greenHue=1f-turquoiseProtection
     val greenMatte=1f-smooth(.035f,.18f,g-maxOf(r,b))
     var matte=if(greenKey) 1f-(1f-greenMatte)*greenHue else {
@@ -188,8 +188,8 @@ internal class VideoBackgroundKey(private val keyColor: Int, private val lightin
                 vec3 key=mix(keyColor,restore601(keyColor),correctBt601);
                 float generic=smoothstep(0.10,0.42,distance(rgb,key));
                 float green=1.0-smoothstep(0.035,0.18,rgb.g-max(rgb.r,rgb.b));
-                float turquoiseProtection=(1.0-smoothstep(0.55,0.70,rgb.r/max(rgb.g,0.001)))
-                    *smoothstep(0.75,0.85,rgb.b/max(rgb.g,0.001));
+                float turquoiseProtection=smoothstep(0.52,0.68,rgb.b/max(rgb.g,0.001))
+                    *smoothstep(0.003,0.045,rgb.b-rgb.r);
                 float greenHue=1.0-turquoiseProtection;
                 green=mix(1.0,green,greenHue);
                 float adaptiveGreen=1.0-smoothstep(greenLow,greenHigh,rgb.g-max(rgb.r,rgb.b));

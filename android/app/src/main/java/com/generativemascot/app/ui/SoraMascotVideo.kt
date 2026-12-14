@@ -102,12 +102,11 @@ private const val BACKGROUND_KEY_SHADER = """
         // as a visible rectangle.
         float greenDominance = float(color.g) - max(float(color.r), float(color.b));
         float chromaAlpha = 1.0 - smoothstep(0.07, 0.22, greenDominance);
-        // A blue/green ratio alone misclassifies the olive compression fringe
-        // as turquoise and protects it from despill. True turquoise also has a
-        // low red/green ratio; require both signals before preserving it.
+        // Compressed teal fur retains more blue than red, even when green dominates.
         float turquoiseProtection =
-            (1.0 - smoothstep(0.55, 0.70, float(color.r) / max(float(color.g), 0.001))) *
-            smoothstep(0.75, 0.85, float(color.b) / max(float(color.g), 0.001));
+            smoothstep(0.52, 0.68, float(color.b) / max(float(color.g), 0.001)) *
+            smoothstep(0.003, 0.045, float(color.b) - float(color.r));
+        chromaAlpha = mix(chromaAlpha, 1.0, turquoiseProtection);
         float greenHue = 1.0 - turquoiseProtection;
         float adaptiveAlpha = 1.0 - smoothstep(greenLow, greenHigh, greenDominance);
         chromaAlpha = mix(chromaAlpha, adaptiveAlpha, greenAdaptive * greenHue);

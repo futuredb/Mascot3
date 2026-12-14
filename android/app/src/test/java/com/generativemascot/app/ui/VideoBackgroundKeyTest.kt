@@ -27,6 +27,12 @@ class VideoBackgroundKeyTest {
             assertEquals(Color.TRANSPARENT,keyedPixel(color,Color.GREEN))
         }
     }
+    @Test fun compressedTealFurRemainsOpaqueAgainstGreen() {
+        for (sample in listOf(Color.rgb(47, 95, 69), Color.rgb(63, 111, 84), Color.rgb(88, 147, 120))) {
+            assertEquals(sample, keyedPixel(sample, Color.GREEN))
+        }
+    }
+
     @Test fun mixedEdgeIsRemovedOrRetainsOnlyNeutralPartialAlpha() {
         val edge=keyedPixel(Color.rgb(120,150,120),Color.GREEN)
         assertTrue(Color.alpha(edge) in 0..254)
