@@ -3,27 +3,59 @@ package com.generativemascot.app.ui
 import com.generativemascot.app.data.HeroLocalStore
 import com.generativemascot.app.data.chatReactionBase
 
+// Ordered by specificity. A request for help takes precedence over a greeting or a joke.
+private fun cue(pattern: String, vararg actions: String) =
+    Regex("""(?iu)(?<![\p{L}\p{N}_])(?:$pattern)(?![\p{L}\p{N}_])""") to actions.toList()
+
+private val quotedSpeech = Regex("""«[^»]*»|„[^“]*“|"[^"]*"|“[^”]*”""")
+private val negatedCue = Regex("""(?iu)(?<![\p{L}\p{N}_])не\s+(?:очень\s+)?(?:смешно|страшно|грустно|люблю тебя|хочу спать|скучно|боюсь|плохо|тяжело|злюсь|устал[а]?|переживаю)(?![\p{L}\p{N}_])""")
+
 private val messageReactions = listOf(
-    Regex("""(?iu)(?<![\p{L}\p{N}_])(привет|здравствуй|здравствуйте|доброе утро|добрый день|добрый вечер)(?![\p{L}\p{N}_])""") to
-        listOf("greeting", "chat_happy", "joyful"),
-    Regex("""(?iu)(?<![\p{L}\p{N}_])(танцуй|потанцуй|станцуй)(?![\p{L}\p{N}_])""") to listOf("dancing", "joyful"),
-    Regex("""(?iu)(?<![\p{L}\p{N}_])(извини|прости|извиняюсь)(?![\p{L}\p{N}_])""") to listOf("affection", "chat_happy"),
-    Regex("(?iu)(мне страшно|мне плохо|мне тяжело|расстроен|расстроилась|одиноко|грустно|печально|устал|устала|злюсь|раздраж[её]н|бесит|возмущ[её]н)") to
-        listOf("worried", "encouraging", "tender", "sad"),
-    Regex("(?iu)(у меня получилось|я справил(ся|ась)|мы победили|отличные новости)") to
-        listOf("proud", "excited", "chat_happy", "joyful"),
-    Regex("(?iu)(ха-ха|ахаха|смешно|уморительно)") to listOf("laughing", "chat_happy", "joyful"),
-    Regex("(?iu)(спасибо|благодарю|классно|здорово|отлично|супер|люблю тебя|молодец)") to
-        listOf("chat_happy", "affection", "joyful", "tender"),
-    Regex("(?iu)(почему|как мне|объясни|расскажи|помоги|что думаешь|можешь ли|подскажи|\\?)") to
-        listOf("curious", "confused"),
+    cue("мне страшно|мне плохо|мне тяжело|боюсь|тревожно|паника|я переживаю|одиноко", "worried", "encouraging", "sad"),
+    cue("мне грустно|грустно|печально|я расстроен[а]?|у меня горе|я потерял[а]? друга", "sad", "worried", "encouraging"),
+    cue("поддержи меня|у меня не получается|я не справлюсь|хочу сдаться|не сдаюсь|пожелай удачи", "encouraging", "worried"),
+    cue("злюсь|раздраж[её]н[а]?|бесит|возмущ[её]н[а]?|устал[а]?", "worried", "encouraging", "sad"),
+    cue("извини|прости|извиняюсь|миримся", "affection", "chat_happy"),
+    cue("я тебя ненавижу|ты идиот|ты тупой|разозлись|покажи злость", "angry", "annoyed", "offended"),
+    cue("ты бесполезн[а]?|ты меня разочаровал[а]?|обидься", "offended", "sad"),
+    cue("отстань|достал[а]? ты|ты меня достал[а]?|покажи раздражение", "annoyed", "offended"),
+    cue("спокойной ночи|сладких снов|пора спать|я засыпаю|хочу спать|зеваю", "sleepy"),
+    cue("мне скучно|скукота|одно и то же|давай сменим тему", "bored", "curious"),
+    cue("сомневаюсь|звучит подозрительно|слишком хорошо,? чтобы быть правдой|не верю|это точно правда", "skeptical", "curious"),
+    cue("я запутал(?:ся|ась)|ничего не понял[а]?|что ты имеешь в виду|не понимаю", "confused", "curious"),
+    cue("вот это поворот|ничего себе|прикинь|не поверишь|неожиданно", "surprised", "curious"),
+    cue("у меня получилось|я справил(?:ся|ась)|я сдал[а]? экзамен|я смог(?:ла)?", "proud", "excited", "chat_happy", "joyful"),
+    cue("мы победили|отличные новости|ура|я выиграл[а]?|меня повысили", "excited", "proud", "chat_happy", "joyful"),
+    cue("люблю тебя|я тебя люблю|обнимаю|скучаю по тебе", "affection", "chat_happy", "tender"),
+    cue("ты (?:такой |такая )?(?:милый|милая|красивый|красивая|очаровательный|очаровательная)|ты прелесть", "shy", "chat_happy"),
+    cue("ха[- ]ха|а?ха(?:ха)+|смешно|уморительно|рассмешил[а]?|лол|😂|🤣", "laughing", "chat_happy", "joyful"),
+    cue("спасибо|благодарю|классно|здорово|отлично|супер|молодец", "chat_happy", "affection", "joyful", "tender"),
+    cue("танцуй|потанцуй|станцуй", "dancing", "joyful"),
+    cue("привет|здравствуй|здравствуйте|доброе утро|добрый день|добрый вечер", "greeting", "chat_happy", "joyful"),
 )
+
+internal fun contextualChatReaction(text: String, previous: List<String>, available: Set<String>): String? {
+    val message = text.replace(quotedSpeech, " ").replace(negatedCue, " ").trim()
+    val match = messageReactions.firstOrNull { (pattern, _) -> pattern.containsMatchIn(message) }
+    if (match != null) return match.second.firstOrNull(available::contains)
+    if (question.containsMatchIn(message)) return null
+    if (message.length >= 4 && previous.size >= 2 && previous.takeLast(2).all { it.trim().equals(message, true) }) {
+        return "bored".takeIf(available::contains)
+    }
+    return null
+}
+
+private val question = Regex("""(?iu)(почему|как мне|объясни|расскажи|помоги|что думаешь|можешь ли|подскажи|\?)""")
 private val sleepRequest = Regex("""(?iu)(?<![\p{L}\p{N}_])(спи|засыпай|поспи|сон)(?![\p{L}\p{N}_])""")
 
 /** Fill a missing model reaction only when a matching clip is already saved. */
 internal fun savedMessageReaction(text: String, hasImage: Boolean, available: Set<String>): String? {
-    val candidates = if (hasImage) listOf("curious", "surprised")
-    else messageReactions.firstOrNull { (cue, _) -> cue.containsMatchIn(text) }?.second.orEmpty()
+    contextualChatReaction(text, emptyList(), available)?.let { return it }
+    val candidates = when {
+        hasImage -> listOf("curious", "surprised")
+        question.containsMatchIn(text) -> listOf("curious", "confused")
+        else -> emptyList()
+    }
     return candidates.firstOrNull(available::contains)
 }
 

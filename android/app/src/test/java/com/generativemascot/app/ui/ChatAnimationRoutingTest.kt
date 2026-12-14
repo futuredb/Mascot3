@@ -23,6 +23,22 @@ class ChatAnimationRoutingTest {
         assertTrue("encouraging" in chatMoodActions("upset"))
     }
 
+    @Test fun everyEmotionHasAReachableContext() {
+        val examples = mapOf(
+            "Почему?" to "curious", "Мне грустно" to "sad", "Ты идиот" to "angry",
+            "Спасибо" to "chat_happy", "Ура!" to "excited", "Ахаха" to "laughing",
+            "Ты такая милая" to "shy", "Я справилась" to "proud", "Обнимаю" to "affection",
+            "Ничего себе" to "surprised", "Я запутался" to "confused", "Не верю" to "skeptical",
+            "Ты меня разочаровал" to "offended", "Отстань" to "annoyed", "Привет, мне страшно" to "worried",
+            "Поддержи меня" to "encouraging", "Скукота" to "bored", "Спокойной ночи" to "sleepy",
+        )
+        val available = examples.values.toSet()
+        examples.forEach { (text, action) -> assertEquals(text, action, savedMessageReaction(text, false, available)) }
+        assertEquals("bored", contextualChatReaction("повтор", listOf("повтор", "повтор"), available))
+        assertEquals("worried", contextualChatReaction("боюсь", listOf("боюсь", "боюсь"), available))
+        assertNull(savedMessageReaction("Это не смешно", false, available))
+    }
+
     @Test fun fallbackRequiresASavedMatchingClip() {
         assertEquals("encouraging", savedMessageReaction("Мне грустно", false, setOf("encouraging", "excited")))
         assertEquals("surprised", savedMessageReaction("", true, setOf("surprised")))

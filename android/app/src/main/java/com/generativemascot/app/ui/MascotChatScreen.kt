@@ -427,7 +427,8 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
         chatEmotionPrompts.keys + chatMoodReactionActions + setOf("curious", "greeting", "dancing"),
     )
     val hasThinkingClip = "thinking" in availableReactionTypes
-    val usePreparedChatAnimations = "idle" in availableReactionTypes && (
+    val savedIdle = availableChatActions.filter { chatReactionBase(it) == "idle" }.minOrNull()
+    val usePreparedChatAnimations = savedIdle != null && (
         "typing_reaction" in availableReactionTypes ||
             availableReactionTypes.any(chatEmotionPrompts::containsKey) ||
             (HeroLocalStore.current?.characterChoice(mascotId) != null && (hasThinkingClip || savedEmotions.isNotEmpty()))
@@ -446,7 +447,7 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
     var typingActionSerial by remember(mascotId) { mutableIntStateOf(0) }
     var typingGlitchPlayed by remember(mascotId) { mutableStateOf(false) }
     LaunchedEffect(busy, streamingTarget.isNotEmpty(), usePreparedChatAnimations, hasThinkingClip, availableChatActions) {
-        if (busy && streamingTarget.isEmpty() && usePreparedChatAnimations && hasThinkingClip) {
+        if (busy && streamingTarget.isEmpty() && hasThinkingClip) {
             delay(1_100)
             if (preparedReactionRequestedAt == null && preparedEmotion == null) {
                 thinkingReactionAction = reactionRotation.next("thinking", availableChatActions)
@@ -457,8 +458,8 @@ internal fun MascotChatScreen(mascotId: String, heroName: String, previewUrl: St
     val chatAnimationAction = when {
         typingReactionRequested -> typingReactionAction
         preparedEmotion != null -> preparedEmotion
-        usePreparedChatAnimations && preparedReactionRequestedAt != null -> thinkingReactionAction
-        usePreparedChatAnimations -> idleReactionAction ?: "idle"
+        preparedReactionRequestedAt != null -> thinkingReactionAction
+        usePreparedChatAnimations -> idleReactionAction ?: savedIdle ?: defaultChatAnimationAction
         (busy && streamingTarget.isNotEmpty()) || speakingUntil > 0L ->
             listOf("speaking", "watching", "idle").firstOrNull { it in availableChatActions }
         busy && showWaitingAnimation -> listOf("thinking", waitingAnimation, "watching", "idle")
