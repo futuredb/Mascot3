@@ -683,6 +683,9 @@ class AppViewModel(
                                 if (heroStore.animationPackReady(mascotId)) "ready" else "partial") else emptyMap(),
                         )
                         val ctx = if (animationsOnly) localContext(mascotId) else null
+                        val skippedCount = if (animationsOnly && BuildConfig.USE_KANDINSKY) {
+                            batchActions.count { heroStore.skipExpiredAnimation(mascotId, it) }
+                        } else 0
                         val backgrounded = !animationsOnly && _state.value.backgroundCreation
                         if (backgrounded) {
                             _state.update { it.withBackgroundCreationResult(mascot, null) }
@@ -700,7 +703,11 @@ class AppViewModel(
                                 error = null,
                                 animationPackReady = heroStore.animationPackReady(mascotId),
                                 packBusy = false,
-                                packMessage = if (animationsOnly) "Выбранные ${batchActions.size} анимаций готовы" else it.packMessage,
+                                packMessage = when {
+                                    skippedCount > 0 -> "Готово ${batchActions.size - skippedCount} из ${batchActions.size}. Пропущено из-за истечения срока скачивания: $skippedCount."
+                                    animationsOnly -> "Выбранные ${batchActions.size} анимаций готовы"
+                                    else -> it.packMessage
+                                },
                                 animationBatchActions = batchActions,
                                 animationBatchId = if (animationsOnly) workId.toString() else null,
                             )
@@ -1108,9 +1115,12 @@ class AppViewModel(
             animationStage == "running" ||
             heroStore.animationPackReady(mascot.id)
         ) return
+        val skipped = if (BuildConfig.USE_KANDINSKY) {
+            HeroLocalStore.LIBRARY_VIDEO_ACTIONS.filter { heroStore.skipExpiredAnimation(mascot.id, it) }.toSet()
+        } else emptySet()
         val actions = runCatching {
             planAnimationBatch(
-                heroStore.actionVideoUrls(mascot.id).keys,
+                heroStore.actionVideoUrls(mascot.id).keys + skipped,
                 HeroLocalStore.LIBRARY_VIDEO_ACTIONS.filter {
                     heroStore.openRouterVideoJobId(mascot.id, it) != null
                 }.toSet(),
@@ -1131,7 +1141,11 @@ class AppViewModel(
             _state.update { it.copy(error = error.message) }
             return
         }
-        if (actions.isEmpty()) { refreshAnimationLibrary(); return }
+        if (actions.isEmpty()) {
+            refreshAnimationLibrary()
+            if (skipped.isNotEmpty()) _state.update { it.copy(error = "Срок скачивания истёк. Пропущенные ролики повторно не оплачивались.") }
+            return
+        }
         if (!directMode()) {
             val batchId = UUID.randomUUID().toString()
             _state.update {

@@ -19,6 +19,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
+internal class KandinskyDownloadExpired : IOException("Срок скачивания результата Kandinsky истёк. Повторный платный запрос не отправлялся.")
+
 internal class KandinskyTaskPending(cause: IOException? = null) : IOException("Задача Kandinsky ещё обрабатывается", cause)
 
 internal class KandinskyGenerator(context: Context, private val client: OkHttpClient) {
@@ -73,10 +75,8 @@ internal class KandinskyGenerator(context: Context, private val client: OkHttpCl
                 "done" -> return request("$id/result", type, savedDownload = savedDownload)
                 "failed" -> {
                     val error = status.optString("error")
-                    val message = if (error.contains("not picked up", ignoreCase = true)) {
-                        "Срок скачивания анимации Kandinsky истёк. Повторный платный запрос не отправлялся."
-                    } else error.ifBlank { "Kandinsky не завершил генерацию" }
-                    throw IOException(message)
+                    if (error.contains("not picked up", ignoreCase = true)) throw KandinskyDownloadExpired()
+                    throw IOException(error.ifBlank { "Kandinsky не завершил генерацию" })
                 }
                 "new", "queued", "processing" -> delay(interval)
                 else -> throw IOException("Неизвестный статус задачи Kandinsky")

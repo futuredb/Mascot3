@@ -258,6 +258,24 @@ class HeroLocalStore(context: Context) {
         file.writeText(jobId)
     }
 
+    // Keep the paid job ID. A marker applies only to this exact provider job.
+    private fun expiredJobMarker(mascotId: String, action: String) =
+        File(root, "$mascotId/videos/${normalizeVideoAction(action)}.expired-job")
+
+    internal fun markExpiredJob(mascotId: String, action: String, jobId: String) {
+        expiredJobMarker(mascotId, action).writeText(jobId)
+    }
+
+    internal fun expiredVideoJob(mascotId: String, action: String): Boolean {
+        val marker = expiredJobMarker(mascotId, action)
+        return marker.isFile && marker.readText() == openRouterVideoJobId(mascotId, action) &&
+            actionVideoFile(mascotId, action) == null
+    }
+
+    internal fun skipExpiredAnimation(mascotId: String, action: String): Boolean =
+        expiredVideoJob(mascotId, action) || (action == "sleep_loop" &&
+            sleepLoopAnchorFile(mascotId) == null && expiredVideoJob(mascotId, "sleeping"))
+
     fun clearOpenRouterVideoJobId(mascotId: String, action: String) {
         File(root, "$mascotId/videos/${normalizeVideoAction(action)}.job-id.txt").delete()
     }

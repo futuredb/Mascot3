@@ -222,6 +222,10 @@ class OnDeviceMascotGenerator(
             val batchDeadline = SystemClock.elapsedRealtime() + 4 * 60_000L
             for (action in batchActions) {
                 if (store.actionVideoFile(mascotId, action) != null) continue
+                if (kandinsky != null && store.skipExpiredAnimation(mascotId, action)) {
+                    if (batchActions.size == 1) throw KandinskyDownloadExpired()
+                    continue
+                }
                 if (kandinsky != null && SystemClock.elapsedRealtime() >= batchDeadline) throw KandinskyTaskPending()
                 // A job submitted by an older build retains its original QA
                 // policy and prompt record when Android resumes it.
@@ -278,7 +282,13 @@ class OnDeviceMascotGenerator(
                 } else null
                 val completed = if (savedDownload?.baseFile?.isFile == true) {
                     withContext(Dispatchers.IO) { CompletedVideo(savedDownload.readFully(), null) }
-                } else fetchSelectedVideo(jobId, action, savedDownload)
+                } else try {
+                    fetchSelectedVideo(jobId, action, savedDownload)
+                } catch (expired: KandinskyDownloadExpired) {
+                    store.markExpiredJob(mascotId, action, jobId)
+                    if (batchActions.size == 1) throw expired
+                    continue
+                }
                 val cost = completed.cost
                 val video = completed.bytes
                 val inspectionFile = withContext(Dispatchers.IO) {
